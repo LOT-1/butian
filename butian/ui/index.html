@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="app.css?v=10">
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <span class="seal"></span>
+      <span class="word">步天</span>
+      <span class="sub" id="topSub">样本外 · 十一年</span>
+    </div>
+    <div class="drag"></div>
+    <div class="win">
+      <button class="wb" data-act="min" title="最小化">─</button>
+      <button class="wb" data-act="max" title="最大化">□</button>
+      <button class="wb x" data-act="close" title="关闭">×</button>
+    </div>
+  </header>
+
+  <aside class="rail">
+    <nav id="nav">
+      <button class="nav on" data-tab="plan21"><i>首</i><span>今日</span></button>
+      <button class="nav" data-tab="picks"><i>甲</i><span>标的</span></button>
+      <button class="nav" data-tab="report"><i>乙</i><span>研报</span></button>
+      <button class="nav" data-tab="screen"><i>丙</i><span>筛选</span></button>
+      <button class="nav" data-tab="hold"><i>丁</i><span>持仓</span></button>
+      <button class="nav" data-tab="model"><i>戊</i><span>研究</span></button>
+      <button class="nav" data-tab="lab"><i>己</i><span>调参</span></button>
+    </nav>
+    <div class="rail-note" id="railNote">—</div>
+    <div class="rail-motto">观天之道<br>执天之行，尽矣</div>
+    <div class="rail-foot">
+      <div class="rf-k">样本外</div>
+      <div class="rf-v" id="railAnnual">—</div>
+      <div class="rf-n" id="railSpan">—</div>
+      <div class="rf-sep"></div>
+      <div class="rf-k">实盘仓位</div>
+      <div class="rf-v sm" id="railExpo">—</div>
+      <div class="rf-sep"></div>
+      <div class="rf-k">当前</div>
+      <div class="rf-phase" id="railPhase">—</div>
+    </div>
+  </aside>
+
+  <main class="sheet" id="sheet">
+
+    <!-- 首 今日 -->
+    <div class="pane" data-pane="plan21">
+      <div class="mast">
+        <span class="stamp">首</span>
+        <div class="mast-k"><span id="p21Date">—</span><span class="dot">·</span><span id="p21Tier">—</span></div>
+        <h1 class="mast-t" id="p21Head">—</h1>
+        <div class="mast-s" id="p21Sub">—</div>
+      </div>
+
+      <div class="ledger order p21led">
+        <div class="cell"><span class="k">本单投入</span><b id="p21Invest">—</b><i>元</i></div>
+        <div class="cell"><span class="k">留现金</span><b id="p21Cash">—</b><i>元</i></div>
+        <div class="cell risk"><span class="k">全部止损</span><b id="p21Risk">—</b><i>元</i></div>
+        <div class="cell"><span class="k">全部达标</span><b id="p21Gain">—</b><i>元</i></div>
+      </div>
+
+      <div class="p21warn" id="p21Warn"></div>
+
+      <div class="two p21">
+        <section class="col-a">
+          <div class="col-h"><span class="pg">执行</span>今天要下的单<i class="thin"></i><span id="p21Count">—</span></div>
+          <div class="p21t" id="p21Table"></div>
+          <div class="foot-line" id="p21Foot">—</div>
+        </section>
+        <section class="col-b">
+          <div class="col-h"><span class="pg">回避</span>过了模型没过体检<i class="thin"></i><span id="p21Gate">—</span></div>
+          <div class="p21w" id="p21Watch">—</div>
+          <div class="col-h" style="margin-top:20px"><span class="pg">链路</span>流水线<i class="thin"></i><span id="p21Pipe">—</span></div>
+          <div class="p21p" id="p21PipeBox">—</div>
+          <div class="p21acts">
+            <button class="btn" id="p21Copy">复制计划</button>
+            <button class="btn" id="p21Md">导出 md</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 甲 标的 -->
+    <div class="pane" data-pane="picks">
+      <div class="mast">
+        <span class="stamp">甲</span>
+        <div class="mast-k"><span id="pickDate">—</span><span class="dot">·</span><span>本期榜首</span></div>
+        <h1 class="mast-t" id="pickHead">—</h1>
+        <div class="mast-s" id="pickSub">—</div>
+      </div>
+
+      <div class="ledger inverse order">
+        <div class="cell big"><span class="k">现价</span><b id="lvPrice">—</b><i>元</i></div>
+        <div class="cell buy"><span class="k">买点区间</span><b id="lvBuy">—</b><i>元</i></div>
+        <div class="cell fail"><span class="k">失效</span><b id="lvFail">—</b><i>元</i></div>
+        <div class="cell side">
+          <div class="kv"><span>距 60 日高</span><b id="lvDist">—</b><i>%</i></div>
+          <div class="kv"><span>排名分</span><b id="lvScore">—</b></div>
+          <div class="kv"><span>行业</span><b id="lvPeer">—</b><i id="lvInd">—</i></div>
+        </div>
+      </div>
+
+      <div class="two pk">
+        <section class="col-a">
+          <div class="col-h"><span class="pg">十只</span>本期名单<i class="thin"></i><span>点一行看研报</span></div>
+          <div class="table fit clickable" id="picksTable"></div>
+          <div class="foot-line" id="picksFoot"></div>
+        </section>
+        <section class="col-b pk">
+          <div class="col-h"><span class="pg">榜首</span>一句话读完<i class="thin"></i><span id="leadTag">—</span></div>
+          <div class="lead" id="leadBox"><span>—</span></div>
+          <div class="lead-buy" id="leadBuy"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 乙 研报 -->
+    <div class="pane hide" data-pane="report">
+      <div class="mast compact">
+        <span class="stamp">乙</span>
+        <div class="mast-k">乙 · 研报<i class="thin"></i><span id="repCode">—</span></div>
+        <h1 class="mast-t" id="repName">—</h1>
+        <div class="mast-s" id="repHead">—</div>
+        <div class="rep-nav">
+          <button id="repPrev">上一只</button>
+          <button id="repNext">下一只</button>
+          <em id="repIdx">—</em>
+          <button id="btnWatch" style="margin-left:auto">加自选</button>
+          <button id="btnCopy">复制正文</button>
+          <button id="btnExport">导出</button>
+          <button id="btnExportAll">导出十篇</button>
+          <button id="btnOut">打开 out</button>
+          <button id="btnFund">刷新估值</button>
+          <em id="fundHint"></em>
+        </div>
+      </div>
+      <div class="rep" id="repBody"></div>
+    </div>
+
+    <!-- 丙 筛选 -->
+    <div class="pane hide" data-pane="screen">
+      <div class="mast compact">
+        <span class="stamp">丙</span>
+        <div class="mast-k">丙 · 筛选</div>
+        <h1 class="mast-t">在全市场自己找</h1>
+        <div class="mast-s">筛出来的是"符合你的条件"，不是"模型推荐"。点任意一行进研报。</div>
+      </div>
+
+      <div class="uni" id="uniBar">
+        <button class="u-tg on" data-k="stock"><b>股票</b><i>5929</i></button>
+        <button class="u-tg" data-k="etf"><b>ETF</b><i>927</i></button>
+        <button class="u-tg" data-k="cb"><b>可转债</b><i>651</i></button>
+        <button class="u-tg" data-k="both"><b>三类一起</b><i>1578</i></button>
+        <span class="u-note">ETF 与转债没有市盈率市净率，切到它们时估值条件自动让位</span>
+      </div>
+
+      <div class="scr-bar" id="scrBar">
+        <label>市盈率<b><input class="ed s" id="fPeMin" value="0"><i>—</i><input class="ed s" id="fPeMax" value="20"></b><em>倍</em></label>
+        <label>市净率≤<b><input class="ed s" id="fPbMax" value="2.0"></b><em>倍</em></label>
+        <label>市值<b><input class="ed s" id="fMcMin" value="10"><i>—</i><input class="ed s" id="fMcMax" value="200"></b><em>亿</em></label>
+        <label>60 日跌超<b><input class="ed s" id="fC60" value="-10"></b><em>%</em></label>
+        <label>换手≥<b><input class="ed s" id="fTurn" value=""></b><em>%</em><i class="tip" title="换手、量比只在开盘后才有数，盘前读到的是 0">?</i></label>
+        <div class="scr-tog">
+          <button class="tg" data-tg="loss">只看亏损</button>
+          <button class="tg" data-tg="st">含 ST</button>
+        </div>
+        <div class="scr-sort">
+          <span>排序</span>
+          <select id="fSort" class="ed s">
+            <option value="chg60">60 日涨幅</option>
+            <option value="chg_ytd">年初至今</option>
+            <option value="pe">市盈率</option>
+            <option value="pb">市净率</option>
+            <option value="mcap">总市值</option>
+            <option value="amount">成交额</option>
+          </select>
+          <button class="tg on" id="fAsc">升序</button>
+        </div>
+        <button class="btn btn-go" id="btnScreen">筛一遍</button>
+        <span class="scr-hint" id="scrHint">—</span>
+      </div>
+
+      <div class="two sc">
+        <section class="col-a">
+          <div class="col-h"><span class="pg">结果</span>符合条件的<i class="thin"></i><span id="scrCount">—</span></div>
+          <div class="table fit clickable" id="scrTable"></div>
+          <div class="scr-foot" id="scrFoot">点任意一行 → 那一只的研报。条件只筛"符合"，不代表模型看好。</div>
+        </section>
+        <section class="col-b">
+          <div class="col-h"><span class="pg">自选</span>收着的<i class="thin"></i><span id="watchCount">—</span></div>
+          <div class="watch" id="watchBox"><span>还没有。看到顺眼的，在研报页点「加自选」。</span></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 丁 持仓 -->
+    <div class="pane hide" data-pane="hold">
+      <div class="mast compact">
+        <span class="stamp">丁</span>
+        <div class="mast-k">丁 · 持仓</div>
+        <h1 class="mast-t">账本，可改可存</h1>
+        <div class="mast-s" id="holdNote">改完点保存，账就是你的了。这一页是附属，选股以甲、乙两页为准。</div>
+      </div>
+      <div class="ledger">
+        <div class="cell"><span class="k">总市值</span><b id="hVal">—</b><i>元</i></div>
+        <div class="cell"><span class="k">总成本</span><b id="hCost">—</b><i>元</i></div>
+        <div class="cell"><span class="k">浮动盈亏</span><b id="hPnl">—</b><i id="hRate">—</i></div>
+        <div class="cell"><span class="k">最重一只</span><b id="hTop">—</b><i id="hTopName">—</i></div>
+      </div>
+      <div class="table fit edit" id="holdTable"></div>
+      <div class="hold-act">
+        <button class="btn btn-go" id="btnSave">保存这本账</button>
+        <button class="btn" id="btnRefresh">刷新行情</button>
+        <button class="btn" id="btnResetHold">退回原始</button>
+        <span class="hold-hint" id="holdHint">—</span>
+      </div>
+      <div class="tri" id="holdFoot"></div>
+    </div>
+
+    <!-- 丁 研究 -->
+    <div class="pane hide" data-pane="model">
+      <div class="mast compact">
+        <span class="stamp">戊</span>
+        <div class="mast-k">戊 · 研究</div>
+        <h1 class="mast-t">凭什么信这台机器</h1>
+        <div class="mast-s">样本外 · 含退市 · 扣成本。三样都做到，数才敢看。</div>
+      </div>
+
+      <div class="res-curve">
+        <div class="col-h"><span class="pg">净值</span><i class="thin"></i><span id="curveSpan">—</span><em id="curveCum">—</em></div>
+        <div class="curve sm" id="curve"></div>
+        <div class="years" id="yearbar"></div>
+      </div>
+
+      <div class="proof">
+        <div class="pf-body">
+          <div class="pf-k">组合口径年化 · 五起点均值</div>
+          <div class="pf-big"><span id="annualNum">—</span><i>%</i></div>
+          <div class="pf-meta" id="heroMeta"></div>
+          <div class="sens" id="sensNote"></div>
+        </div>
+        <div class="pf-gate">
+          <div class="pf-k">四道闸门</div>
+          <div class="gates" id="gates"></div>
+          <div class="verdict" id="verdict"></div>
+          <div class="delist" id="delistNote"></div>
+        </div>
+      </div>
+
+      <div class="hit-wrap">
+        <div class="col-h">往期名单兑现<i class="thin"></i><span id="hitSpan">—</span></div>
+        <div class="hit-bars" id="hitBars"></div>
+        <div class="hit-rows" id="hitRows"></div>
+        <div class="note" id="hitNote">—</div>
+      </div>
+
+      <div class="cal-wrap">
+        <div class="col-h">口径对比<i class="thin"></i><span>同一套因子，换池子换因子数 · 下表回撤为期末采样口径</span></div>
+        <div class="cal" id="mlCal"></div>
+        <div class="note" id="mlNote"></div>
+      </div>
+    </div>
+
+    <!-- 戊 调参 -->
+    <div class="pane hide" data-pane="lab">
+      <div class="mast compact">
+        <span class="stamp">己</span>
+        <div class="mast-k">己 · 调参</div>
+        <h1 class="mast-t">把机器交到你手上</h1>
+        <div class="mast-s">滑块一动，当期重选一次；历史成绩看最底下那张地形。</div>
+      </div>
+
+      <div class="lab">
+        <div class="lab-l">
+          <div class="col-h">因子权重<i class="thin"></i><span>正号为偏好，负号为回避</span></div>
+          <div class="wlist" id="wList"></div>
+
+          <div class="col-h">三档预设<i class="thin"></i><span>点一下，滑块跟着走</span></div>
+          <div class="plist" id="presetList"></div>
+          <div class="pnote" id="presetNote">—</div>
+
+          <div class="lab-act">
+            <button class="btn" id="btnReset">回到线上</button>
+            <button class="btn btn-go" id="btnApply">重算这一期</button>
+            <span class="lab-hint" id="labHint">—</span>
+          </div>
+        </div>
+
+        <div class="lab-r">
+          <div class="col-h">结构参数<i class="thin"></i><span>改了就是另一套策略</span></div>
+          <div class="slist two" id="sList"></div>
+
+          <div class="col-h">这套参数选出来的<i class="thin"></i><span id="labMeta">—</span></div>
+          <div class="lab-box" id="labBox"></div>
+          <div class="lab-sum" id="labSum"></div>
+          <div class="lab-note" id="labNote"></div>
+
+          <div class="terr">
+            <div class="col-h">参数地形<i class="thin"></i><span>横持仓数 · 纵缓冲带 · 格内年化</span></div>
+            <div class="terr-wrap" id="terrWrap"></div>
+            <div class="terr-note" id="terrNote"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="foot">
+    <span id="footL">—</span>
+    <span id="footR">—</span>
+  </footer>
+</div>
+<div class="boot" id="boot"><span>步天</span><i></i></div>
+<script src="app.js"></script>
+</body>
+</html>
+
+

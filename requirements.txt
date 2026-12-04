@@ -1,0 +1,8 @@
+# 运行环境。Windows 上验证过；Linux/macOS 下 pywebview 需要 GTK 或 Qt，未验证。
+
+pandas>=2.0
+numpy>=1.24
+pyarrow>=14.0
+scikit-learn>=1.3
+requests>=2.31
+pywebview>=5.0

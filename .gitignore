@@ -1,0 +1,26 @@
+# 数据不进仓库。全市场 K 线约 5,800 个 parquet、8.8 年，压缩后仍有数百 MB，
+# 且行情数据本身不该由这个仓库分发。
+butian2/raw/
+butian2/*.parquet
+butian2/*.csv
+butian2/*.log
+quant_store/*
+!quant_store/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 打包产物
+dist/
+build/
+*.spec
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

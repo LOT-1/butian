@@ -1,0 +1,129 @@
+"""步天 v20：把质量闸门从"事后打分"变成"买入闸门"
+
+v19 的问题：ml_daily 无论质量如何都输出 10 只，quality_gate 只在旁边打分，
+买入清单和打分清单是两张皮。结果就是"名单 10 只、能买 1 只"。
+
+v20 的做法：
+1) 只保留 score >= 70（可关注）的标的，其余降级为观察池
+2) 最多 5 只，按质量分排序
+3) 单只金额 6000-7500，按通过数量自适应：1 只 7500、2 只 7500、3-4 只 7500、5 只 6000
+4) 每只给止损 -6%、目标 +12%、持有 20 日
+5) 输出 trade_plan.csv（明日可执行）和 watch_only.csv（只观察）
+
+用法：python v20_pick.py     （在 quality_gate.py 之后跑）
+"""
+import json
+import os
+
+import pandas as pd
+
+import trading_day
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(os.path.dirname(BASE), "quant_store")
+
+CAP = 30000.0
+MIN_ONE = 6000.0
+MAX_ONE = 7500.0
+MAX_N = 5
+MIN_SCORE = 70
+STOP_PCT = 0.94
+TARGET_PCT = 1.12
+HOLD_DAYS = 20
+
+
+def main():
+    pb = pd.read_csv(os.path.join(STORE, "picks_blend.csv"), dtype={"code": str})
+    pb["code"] = pb["code"].str.zfill(6)
+
+    qp = os.path.join(STORE, "quality.csv")
+    if not os.path.exists(qp):
+        print("quality.csv 缺失，先跑 quality_gate.py")
+        return
+    qy = pd.read_csv(qp, dtype={"code": str})
+    qy["code"] = qy["code"].str.zfill(6)
+
+    m = pb.merge(
+        qy[["code", "score", "verdict", "pe", "np_yoy", "kcf_yoy", "ocf_eps",
+            "roe", "gm", "debt", "notes"]],
+        on="code", how="left",
+    )
+    m["score"] = pd.to_numeric(m["score"], errors="coerce")
+
+    # 预测分绝对水平 → 总仓位档位（历史检验见 pred_gate.py / pred_gate.csv）
+    # top5 平均预测分五等分对应未来 20 日超额：0.044→+2.9%、0.066→+2.1%、0.083→+5.9%、
+    # 0.102→+8.4%、0.141→+9.2%，胜率 59%→71%。低档不是不能赚，是赔率差，故缩仓。
+    mp = pd.read_csv(os.path.join(STORE, "ml_picks.csv"), dtype={"code": str})
+    mp["code"] = mp["code"].str.zfill(6)
+    top5_pred = float(mp.sort_values("pred", ascending=False).head(5)["pred"].mean())
+    if top5_pred >= 0.10:
+        tier, max_n, per = "强", MAX_N, MAX_ONE
+    elif top5_pred >= 0.07:
+        tier, max_n, per = "中", MAX_N, 6750.0
+    elif top5_pred >= 0.06:
+        tier, max_n, per = "弱", 3, MIN_ONE
+    else:
+        tier, max_n, per = "极弱", 1, MIN_ONE
+
+    buy = m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
+    rest = m[~(m.index.isin(buy.index))].copy()
+
+    date = str(pb["date"].iloc[0]) if "date" in pb.columns and len(pb) else ""
+    today = trading_day.last_closed()
+    if date != today:
+        print("拒绝生成：picks_blend.csv 是 %s 的名单，不是今天 %s。" % (date or "未知", today))
+        print("先跑 sync_raw.py → ml_daily.py → quality_gate.py，再跑本脚本。")
+        return
+
+    # 档位与计划同生共死：日期闸没过就不写，免得界面拿隔夜的档位配今天的仓。
+    with open(os.path.join(STORE, "pred_tier.json"), "w", encoding="utf-8") as f:
+        json.dump({"date": date, "tier": tier, "pred_mean": round(top5_pred, 4),
+                   "max_n": int(max_n), "per": float(per),
+                   "at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")},
+                  f, ensure_ascii=False, indent=1)
+
+    if len(buy) == 0:
+        print("%s 无合格标的 → 空仓，等下一个交易日" % date)
+        pd.DataFrame(columns=["date", "code", "name", "engine", "price_plan", "score",
+                              "shares", "amount", "stop", "target", "hold_days", "note"]
+                     ).to_csv(os.path.join(STORE, "trade_plan.csv"), index=False, encoding="utf-8-sig")
+        rest.to_csv(os.path.join(STORE, "watch_only.csv"), index=False, encoding="utf-8-sig")
+        return
+
+    n = len(buy)
+
+    buy["price_plan"] = buy["close"].astype(float).round(2)
+    # 向下取整到整手，保证不超单只上限
+    buy["shares"] = ((per / buy["price_plan"] // 100) * 100).astype(int).clip(lower=100)
+    buy["amount"] = (buy["shares"] * buy["price_plan"]).round(0)
+    buy["stop"] = (buy["price_plan"] * STOP_PCT).round(2)
+    buy["target"] = (buy["price_plan"] * TARGET_PCT).round(2)
+    buy["date"] = date
+    buy["hold_days"] = HOLD_DAYS
+    buy["note"] = buy["notes"].fillna("")
+
+    out = buy[["date", "code", "name", "engine", "price_plan", "score", "shares",
+               "amount", "stop", "target", "hold_days", "note"]].reset_index(drop=True)
+    out.to_csv(os.path.join(STORE, "trade_plan.csv"), index=False, encoding="utf-8-sig")
+    rest.to_csv(os.path.join(STORE, "watch_only.csv"), index=False, encoding="utf-8-sig")
+
+    print("\n%s 预测档 %s（top5均分 %.4f）→ 最多 %d 只、单只 %.0f 元；实际可买 %d 只："
+          % (date, tier, top5_pred, max_n, per, n))
+    for _, r in out.iterrows():
+        print("  %-6s %-8s %s  %5.2f元  %5d股  %6.0f元  止损%5.2f  目标%5.2f  分%d"
+              % (r["code"], r["name"], r["engine"], r["price_plan"], r["shares"],
+                 r["amount"], r["stop"], r["target"], r["score"]))
+    cash = CAP - out["amount"].sum()
+    print("合计 %.0f 元，留现金 %.0f 元（闲置当日做 GC001 逆回购，年化约 1.45%%）" % (out["amount"].sum(), cash))
+    print("执行：次日 9:35-9:45 限价挂单；较前收高开 >3% 跳过该只；未成交次日再挂")
+    print("成本：单笔最低佣金 5 元，当前单只 %.0f 元下约 %.3f%%/边；双边含印花约 %.3f%%"
+          % (per, 5 / per * 100, (5 / per + 0.0005 + 5 / per) * 100))
+    print("\n观察池 %d 只（不买）：" % len(rest))
+    for _, r in rest.iterrows():
+        print("  %-6s %-8s 分%s  %s" % (r["code"], r["name"],
+                                        int(r["score"]) if pd.notna(r["score"]) else "-",
+                                        str(r["notes"])[:40] if pd.notna(r["notes"]) else ""))
+
+
+if __name__ == "__main__":
+    main()
