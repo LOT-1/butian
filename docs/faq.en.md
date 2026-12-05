@@ -56,6 +56,12 @@ Every 20 trading days. Nothing happens in between, except a red flag at −20% a
 
 Five levels tested, all worse than none. The strategy buys low-volatility mean reversion; cutting at the low misses the bounce. See `strategy.en.md`.
 
+**The home page says "2 names, ¥12,468", but the warning says 69.5% exposure. Which is it?**
+
+Both. ¥12,468 is the new order; ¥8,382 is an old position still on the book. The sum is your real exposure. The page used to report "58% in cash" — but that money was sitting in other stocks, not in cash.
+
+To run a 40% book, close the old positions first. Don't rotate the same day: let the next plan regenerate so `v20_pick.py` recomputes the spendable amount from the updated holdings file.
+
 **Can it trade Hong Kong or US stocks?**
 
 The engine (`butian2/`) will run on any parquet with the same schema. But the factors were validated on A-share small caps; another market means redoing the research, not reusing it.
