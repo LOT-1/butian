@@ -1,0 +1,56 @@
+name: 数据不对 / 回测对不上
+description: 某只票价格离谱、抓不全、复权断裂、数字和文档不符
+labels: ["data"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        数据类问题的判断标准只有一条：**拿原始来源对一遍**。
+        东财/腾讯/同花顺任选一个，看同一根 K 线的开高低收和成交量。
+        对得上，是这个仓库的口径问题；对不上，是抓取或复权的问题。
+
+  - type: input
+    id: code
+    attributes:
+      label: 股票代码与日期
+      placeholder: 300093 / 2026-12-04
+    validations:
+      required: true
+
+  - type: textarea
+    id: ours
+    attributes:
+      label: 仓库给的数据
+      description: |
+        可以这样取：
+        python -c "import pandas as pd; d=pd.read_parquet('butian2/raw/300093.parquet'); print(d.tail(3))"
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: 原始来源的数据
+      description: 截图或数字都行，说明是哪个站
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 你觉得是哪一类
+      options:
+        - 成交额/成交量单位不对（差 100 倍这种）
+        - 复权断裂（某天价格突然跳空）
+        - 缺数据（某段日期整段没有）
+        - 退市股没并进来
+        - 回测数字和文档对不上
+        - 说不清，就是看着不对
+    validations:
+      required: true
+
+  - type: textarea
+    id: more
+    attributes:
+      label: 补充

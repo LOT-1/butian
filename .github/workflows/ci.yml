@@ -1,0 +1,37 @@
+name: ci
+
+# 只跑"错了不会报错、只会静静给出错答案"的那部分：
+# 语法、纯逻辑、分档阈值对齐。回测要跑一小时，不进 CI。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      # 不装 pywebview：Linux 上它要 GTK 或 Qt，装一次比跑测试还久。
+      # 界面不在 CI 的覆盖范围里，这一点在 docs/faq 里写明了。
+      - name: 依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pandas numpy pyarrow scikit-learn requests
+
+      - name: 语法
+        run: python -m compileall -q butian butian2 tests fetch_spot.py start.py
+
+      - name: 纯逻辑
+        run: python tests/test_pure.py

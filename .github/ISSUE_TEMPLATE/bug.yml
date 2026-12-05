@@ -1,0 +1,57 @@
+name: 装不上 / 跑不起来
+description: 安装、启动、白屏、报错
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先跑 `python butian2/doctor.py`。它会把依赖、数据源、磁盘、数据状态一起检查一遍，
+        大多数问题在那里就已经有答案。把输出贴在下面第 1 栏。
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: doctor 输出
+      description: 整段粘贴，不要只贴最后一行
+      render: shell
+      placeholder: |
+        ============================================================
+         步天 · 环境体检
+        ============================================================
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 你做了什么，看到了什么
+      description: 命令原文 + 报错原文。报错请整段贴，不要截图，不要截一半
+      placeholder: |
+        执行：python butian2/build_db.py
+        报错：Traceback ... KeyError: 'amount'
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 系统与 Python
+      placeholder: Windows 11 / Python 3.12.4
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: live_run.log 最后 40 行（流水线问题才需要）
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我读过了 docs/faq.md
+          required: true
+        - label: 我用的不是自己改过的代码（或者已经说明改了什么）
+          required: true

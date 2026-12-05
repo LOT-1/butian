@@ -1,0 +1,46 @@
+name: 新想法 / 新因子
+description: 加一个因子、换一套规则、试一个新市场
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这个仓库对"新想法"只有一个要求：**先用同样的口径回测，把数字贴出来**。
+        正结果欢迎，负结果同样欢迎——负结果写进 docs/strategy.md 的"被数据否掉的十件事"，
+        下一个人就不用再试一遍。这是它比多数开源量化项目有用的地方。
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想做什么
+      placeholder: 在 16 个特征里加一个"近 20 日北向持股变化"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么觉得它有用
+      description: 机制上说通最重要。"历史上有效"不算理由，那是过拟合的另一种说法
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tested
+    attributes:
+      label: 回测过了吗
+      options:
+        - 跑过了，数字在下面
+        - 没跑，想要个方向
+        - 不知道怎么跑
+    validations:
+      required: true
+
+  - type: textarea
+    id: result
+    attributes:
+      label: 回测结果
+      description: |
+        至少给这几项：年化、最大回撤、夏普、逐年收益、用了多少只票、成本假设。
+        没有这些数字的结果没法比较——两套口径的收益放一起，等于没说话。
+      render: text

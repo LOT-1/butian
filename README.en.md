@@ -1,5 +1,9 @@
 # Butian · 步天
 
+[![ci](https://github.com/LOT-1/butian/actions/workflows/ci.yml/badge.svg)](https://github.com/LOT-1/butian/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-black.svg)](requirements.txt)
+
 A hand-built quant system for the Chinese A-share market: a desktop app plus a pipeline that runs after every close.
 
 The name comes from *Bùtiān Gē*, an ancient Chinese star catalogue. People used it to tell the stars apart — not to predict fortunes. This project keeps that spirit: it does not forecast, it lines up today's facts into an order you can actually place.
