@@ -136,15 +136,21 @@ def _pipeline():
 
 
 def _last_close(code):
+    """最后一根 K 线的收盘价和它的日期。
+
+    返回日期是有用的：sync_raw 按代码顺序补，半夜跑到一半会被掐断，
+    前一千只已经是今天、后面的还停在昨天。不标日期，就没人知道
+    这个市值是按哪天的价算的——差 3% 也不该悄悄差。
+    """
     p = os.path.join(RAW, code + ".parquet")
     if not os.path.exists(p):
-        return 0.0
+        return 0.0, ""
     try:
         import pandas as pd
         d = pd.read_parquet(p, columns=["date", "close"]).sort_values("date")
-        return float(d["close"].iloc[-1])
+        return float(d["close"].iloc[-1]), str(pd.Timestamp(d["date"].iloc[-1]).date())
     except Exception:
-        return 0.0
+        return 0.0, ""
 
 
 def _holdings():
@@ -162,10 +168,13 @@ def _holdings():
         if not n:
             continue
         cost = _f(r.get("price"))
-        px = _last_close(code) or cost
+        px, px_date = _last_close(code)
+        if not px:
+            px = cost
         out.append({
             "code": code, "name": r.get("name") or "",
             "shares": n, "cost": round(cost, 2), "price": round(px, 2),
+            "px_date": px_date,
             "mv": round(n * px, 0),
             "pnl": round((px - cost) * n, 0) if cost else 0,
             "pnl_pct": round((px / cost - 1) * 100, 2) if cost else 0,
@@ -306,6 +315,9 @@ def markdown():
             "%s %s %d股 成本%.2f 现价%.2f %+.0f元" % (h["code"], h["name"], h["shares"],
                                                    h["cost"], h["price"], h["pnl"])
             for h in d["hold"])))
+        pdate = max([h["px_date"] for h in d["hold"] if h["px_date"]] or [""])
+        if pdate and pdate != (d["asof"] or ""):
+            L.append("（旧仓按 %s 收盘估值；行情补到一半时，市值只能算到补到的那天。）" % pdate)
         L.append("本次投入 %s 元，合计仓位 %s%%（%s 元），可用现金 %s 元。"
                  % (format(int(b["invest"]), ","), b["exposure_pct"],
                     format(int(b["exposure"]), ","), format(int(b["cash"]), ",")))
