@@ -156,7 +156,7 @@ There is also a negative result worth more than the positive ones. A popular Bol
 
 ## Install
 
-Windows / macOS / Linux, Python 3.9+ (developed on 3.14).
+Windows / macOS / Linux, Python 3.10+ (developed on 3.14).
 
 ```bash
 git clone https://github.com/LOT-1/butian.git

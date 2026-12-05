@@ -158,7 +158,7 @@ v20_pick.py      质量闸门 ≥70 分 → 出买入计划           ~1 s
 
 ## 安装
 
-Windows / macOS / Linux，Python 3.9 以上（开发环境是 3.14）。
+Windows / macOS / Linux，Python 3.10 以上（开发环境是 3.14）。
 
 ```bash
 git clone https://github.com/LOT-1/butian.git
