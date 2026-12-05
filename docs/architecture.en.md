@@ -47,9 +47,11 @@ The `BUTIAN_STORE` environment variable overrides the data root — useful for r
 ## Life of a plan
 
 ```
-15:10  scheduled task QuantLive fires run_live.bat
+15:10  scheduled task QuantLive fires run_live.bat → run_live.py
         │
         ├─ [STEP] sync_raw     top up 12 bars      writes raw/*.parquet
+        ├─ [STEP] fetch_spot   market snapshot     writes spot_sum.json / spot_stamp.txt
+        ├─ [STEP] data_gate    completeness gate   writes data_gate.json (fails under 97%)
         ├─ [STEP] ml_daily     score the market    writes picks_blend.csv / ml_picks.csv
         ├─ [STEP] quality_gate fundamentals        writes quality.csv
         └─ [STEP] v20_pick     gate + plan         writes trade_plan.csv / watch_only.csv
@@ -62,6 +64,8 @@ next 09:00  open Butian → the Today page
         ├─ last_trade_day() takes the max date found in raw/
         └─ dates disagree → red banner "no new orders today", no executable table
 ```
+
+The completeness gate sits *before* scoring on purpose. `ml_daily` has no idea that half the market is still sitting on yesterday's bar; it will happily pick ten "strongest" names from a race half the field never ran. Stopping that upstream is far cheaper than explaining it on the UI afterwards.
 
 ### Why the date gate has to exist
 
@@ -79,11 +83,13 @@ We took the third. `v20_pick.py` has the same gate on the other side: if `picks_
 
 ### Pipeline markers
 
-`run_live.bat` writes a `[STEP] name` line plus its exit code before and after every stage, and `[DONE]` at the end.
+`run_live.py` writes a `[STEP] name` line with exit code and duration before and after every stage, and `[DONE]` at the end. `run_live.bat` is a three-line shell around it — logic kept in a batch file means the source is unreadable on macOS and Linux.
 
 The test is crude on purpose: **is `[DONE]` in the log?** Present means it finished; absent means it was cut off. Killed, powered down, terminated by the scheduler — they all look the same, "no DONE".
 
 `plan21._pipeline()` reads the last `=====` block and counts the `[STEP]` lines to name the step that died. The UI prints "stopped at step 2".
+
+There is exactly one way the block header goes unrecognised: a Ctrl+C leaves a stray `^C` with no newline, the next run's `=====` glues onto it as `^C===== ...`, the parser falls back to the previous block, and the UI shows yesterday's pipeline forever. Fixed at both ends — a newline is guaranteed before appending, and the parser tolerates the prefix.
 
 ## Front end
 
@@ -97,4 +103,4 @@ Window size is derived from the registry's `AppliedDPI`, never hard-coded. It wa
 
 - `store.py` is 2,400 lines and still one file. It shapes data for seven pages; splitting it requires unifying the snapshot structure first.
 - `butian2/` is a folder of CLI scripts, not a package. Shared functions are imported through `sys.path.insert`, so moving files means editing each one.
-- There are no tests. Verification means running the real pipeline and reading the log and output — sufficient, not elegant.
+- Tests cover pure logic only. `tests/test_pure.py` checks tier thresholds, field parsing, the calendar fallback and the data-gate verdict — the places where a mistake raises nothing and simply produces a wrong answer. A backtest takes an hour and stays out of CI, so "is the number right" still means checking it against the raw source by hand. There is no shortcut there.
