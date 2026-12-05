@@ -1624,6 +1624,14 @@ function paintPlan21() {
   const p = d.pipeline || {};
 
   $("p21Date").textContent = d.asof ? `${d.asof} 收盘后生成` : "没有计划文件";
+  const dtv = (d.data || {});
+  const mkv = (d.market || {});
+  if (dtv.active) {
+    $("p21Date").textContent += `　·　数据 ${dtv.rate}%（${dtv.fresh}/${dtv.active}）`;
+  }
+  if (mkv.n) {
+    $("p21Date").textContent += `　·　${mkv.day} 盘面 涨${mkv.up}跌${mkv.down} 中位${mkv.med > 0 ? "+" : ""}${mkv.med}%`;
+  }
   $("p21Tier").textContent = t
     ? `预测档 ${t.name} · top5 均分 ${num(t.pred_mean, 4)}`
     : "档位未知（今天没出计划）";
@@ -1676,6 +1684,11 @@ function paintPlan21() {
   if (rows.length && (b.hold_mv || 0) > 0 && (b.exposure_pct || 0) >= 60) {
     msgs.push(`<b>总仓位 ${b.exposure_pct}%，偏重。</b>旧仓 ${p21m(b.hold_mv)} 元还压着，` +
               `新单下完只剩 ${p21m(b.cash)} 元现金；旧仓不先了结，新单亏了也没有补的余地。`);
+  }
+  // 半张牌桌选出来的票，不该长得跟全市场选出来的一样。
+  const dt = d.data || {};
+  if (rows.length && dt.ok === false) {
+    msgs.push(`<b>这份计划只用了 ${dt.rate}% 的市场数据。</b>${dt.reason || ""}`);
   }
   warn.innerHTML = msgs.join("<br>");
   warn.classList.toggle("on", msgs.length > 0);

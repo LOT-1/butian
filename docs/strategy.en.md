@@ -225,6 +225,14 @@ That gap is practical. The engine sizes every order against ¥30,000 of fresh ca
 
 This gate does not change expected return. It changes one thing: **you stop doubling your exposure without noticing.** No leverage was added, but the risk was.
 
+### A fifth gate: data completeness
+
+All four gates ask "what to buy". None asks "is the data in front of me complete".
+
+2026-12-04 answered that. `sync_raw` was cut off at 1,000 of 5,578 names, and `ml_daily` ran anyway, scored anyway, picked ten anyway. The plan looked flawless — right date, real prices, except half the market never entered the comparison. "Strongest in the market" was really "strongest among whatever got counted".
+
+`data_gate.py` counts only live names (a bar within the last ten days), measures how many reached the latest session, and fails below 97%; `v20_pick.py` then refuses to produce a plan. Delisted names are excluded from the denominator — they stopped years ago, and including them would make the gate impossible to pass, which means no gate at all.
+
 ## When this stops working
 
 Written here rather than buried in a disclaimer:

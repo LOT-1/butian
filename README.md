@@ -214,6 +214,7 @@ butian/
 │  ├─ ml_daily.py       当日打分
 │  ├─ quality_gate.py   基本面闸门
 │  ├─ v20_pick.py       买入闸门
+│  ├─ data_gate.py      数据完整度：没补完不出单
 │  ├─ pred_gate.py      预测分档检验
 │  ├─ trading_day.py    交易日历：最近一个已收市的交易日
 │  └─ merge_delist.py   把退市股并回面板

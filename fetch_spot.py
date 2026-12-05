@@ -21,7 +21,12 @@ import requests
 BASE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(BASE, "quant_store")
 
-URL = ("https://push2.eastmoney.com/api/qt/clist/get?pn=%d&pz=100&po=1&np=1"
+# 东财的行情集群有编号域名，各个入口不是同时可用的。只用 push2 一个，
+# 赶上它抽风就是"没有拿到数据"，而原站其实好好的——12-05 就是这样。
+# 按顺序试，谁先通就用谁，别把一次断连当成数据源死了。
+HOSTS = ("push2", "82.push2", "1.push2", "push2delay")
+
+URL = ("https://%s.eastmoney.com/api/qt/clist/get?pn=%d&pz=100&po=1&np=1"
        "&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23,m:0+t:81+s:2048"
        "&fields=f12,f14,f2,f3,f4,f5,f6,f7,f8,f9,f10,f15,f16,f17,f18,f20,f21,f100,f124")
 
@@ -37,14 +42,19 @@ COLS = {"f12": "code", "f14": "name", "f2": "close", "f3": "pct", "f4": "chg",
 
 
 def _one(pn, tries=3):
+    """取一页。换域名重试，而不是同一个域名空转。
+
+    tries 轮，每轮过一遍 HOSTS；三个域名全挂才认输。
+    """
     for i in range(tries):
-        try:
-            r = requests.get(URL % pn, headers=HEAD, timeout=8)
-            d = json.loads(r.text)["data"]
-            return d.get("diff") or [], int(d.get("total") or 0)
-        except Exception:
-            if i == tries - 1:
-                return [], 0
+        for host in HOSTS:
+            try:
+                r = requests.get(URL % (host, pn), headers=HEAD, timeout=8)
+                d = json.loads(r.text)["data"]
+                return d.get("diff") or [], int(d.get("total") or 0)
+            except Exception:
+                continue
+        if i < tries - 1:
             time.sleep(0.4 * (i + 1))
     return [], 0
 

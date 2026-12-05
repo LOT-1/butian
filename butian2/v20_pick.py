@@ -120,6 +120,21 @@ def main():
         print("先跑 sync_raw.py → ml_daily.py → quality_gate.py，再跑本脚本。")
         return
 
+    # 数据没补齐就出单，是在拿半张牌桌当全市场。data_gate 由流水线在 ml_daily 之前写；
+    # 文件不存在（老版本、手跑）时放行，但要明说，别让人以为是全量的结论。
+    gp = os.path.join(STORE, "data_gate.json")
+    if os.path.exists(gp):
+        try:
+            g = json.load(open(gp, encoding="utf-8"))
+        except Exception:
+            g = {}
+        if g and not g.get("ok", True):
+            print("拒绝生成：%s" % g.get("reason", "数据完整度不足"))
+            print("如果确认只是零星停牌，把门槛下调或删掉 data_gate.json 再跑。")
+            return
+    else:
+        print("（没有 data_gate.json，按全量假设继续；正式流水线会先写这个文件）")
+
     # 档位与计划同生共死：日期闸没过就不写，免得界面拿隔夜的档位配今天的仓。
     with open(os.path.join(STORE, "pred_tier.json"), "w", encoding="utf-8") as f:
         json.dump({"date": date, "tier": tier, "pred_mean": round(top5_pred, 4),

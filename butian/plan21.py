@@ -183,6 +183,23 @@ def _holdings():
     return out
 
 
+def _market():
+    """盘面温度。fetch_spot.py 写的汇总，只读，不改判。"""
+    s = _json("spot_sum.json", {}) or {}
+    if not s:
+        return {}
+    return {
+        "day": s.get("quote_day") or "",
+        "n": _i(s.get("n")),
+        "up": _i(s.get("up_n")),
+        "down": _i(s.get("dn_n")),
+        "zt": _i(s.get("zt_n")),
+        "dt": _i(s.get("dt_n")),
+        "med": round(_f(s.get("med_pct")), 2),
+        "amt": round(_f(s.get("amt")) / 1e8, 0),
+    }
+
+
 def plan():
     """给界面的一份完整计划。缺文件就明说缺，不编。"""
     rows = _csv("trade_plan.csv")
@@ -253,6 +270,7 @@ def plan():
 
     pass_n = len([r for r in qual if _i(r.get("score")) >= 70])
     stale = bool(today) and bool(asof) and asof < today
+    dg = _json("data_gate.json", {}) or {}
 
     return {
         "ok": True,
@@ -278,6 +296,17 @@ def plan():
         "watch": w_rows,
         "gate": {"total": len(qual), "passed": pass_n,
                  "rejected": max(0, len(qual) - pass_n)},
+        # 这道闸在引擎那一侧，界面把它摆出来：计划是从全市场还是从半张牌桌选出来的，
+        # 看的人有权知道。
+        "data": {"asof": dg.get("asof") or "",
+                 "rate": round(_f(dg.get("rate")) * 100, 1),
+                 "active": _i(dg.get("active")),
+                 "fresh": _i(dg.get("fresh")),
+                 "ok": bool(dg.get("ok", True)),
+                 "reason": dg.get("reason") or ""},
+        # 盘面只作背景，不参与决策。但它能解释一件事：为什么同样的预测分，
+        # 今天敢不敢下手完全不同——跌停八十家的日子和平盘的日子，不是同一种日子。
+        "market": _market(),
         "pipeline": _pipeline(),
         "config": {
             "scheme": cfg.get("scheme") or "",
@@ -330,6 +359,12 @@ def markdown():
                  % (format(int(b["invest"]), ","), format(int(b["cash"]), ","), b["cash_pct"]))
     L.append("")
     L.append("执行：次日 9:35–9:45 限价挂单；较前收高开 >3% 跳过该只；未成交次日再挂。")
+    m = d.get("market") or {}
+    if m.get("n"):
+        L.append("")
+        L.append("盘面（%s）：%d 只，涨 %d 跌 %d，涨停 %d 跌停 %d，涨跌中位 %+.2f%%，成交 %s 亿。"
+                 % (m["day"] or "—", m["n"], m["up"], m["down"], m["zt"], m["dt"],
+                    m["med"], format(int(m["amt"]), ",")))
     L.append("")
     L.append("质量闸门：%d 只候选，%d 只过闸（≥70 分），%d 只回避。"
              % (d["gate"]["total"], d["gate"]["passed"], d["gate"]["rejected"]))
