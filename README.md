@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/LOT-1/butian/actions/workflows/ci.yml/badge.svg)](https://github.com/LOT-1/butian/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-black.svg)](requirements.txt)
+[![Python](https://img.shields.io/badge/python-3.10%2B-black.svg)](requirements.txt)
 
 一套自己写的 A 股量化系统：一个桌面程序，加一条每天收盘后自动跑的流水线。
 

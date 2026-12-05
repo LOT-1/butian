@@ -48,3 +48,15 @@ CI 跑 Python 3.10 与 3.12 两个版本，只装引擎依赖，不装 pywebview
 ## 一个提醒
 
 仓库不带行情数据，也不带任何 API key。别人机器上的 `quant_store/` 和你的是两回事，`git pull` 不会同步出结果。
+
+---
+
+## In English
+
+Issues and PRs in English are fine.
+
+Before opening an issue, run `python butian2/doctor.py` and paste the whole output — most setup problems are answered there. Include the exact command you ran, the full traceback (not a screenshot, not half of it), and your OS plus Python version.
+
+Pull requests: run `python tests/test_pure.py` first. Two rules matter more than style — never let a feature see data later than day *t* (look-ahead is the one bug that looks like profit), and never change a threshold, holding period or cost assumption without re-running the backtest and putting old and new numbers side by side in `docs/strategy.md`. Negative results are welcome; they go into the "ten things the data killed" section so the next person doesn't repeat them.
+
+CI runs Python 3.10 and 3.12: syntax check over `butian/`, `butian2/`, `tests/`, plus the pure-logic tests. It deliberately does not install pywebview (needs GTK/Qt on Linux), so the desktop UI is not covered.

@@ -1,0 +1,11 @@
+# 行尾：批处理必须是 CRLF，否则 Windows 上 cmd 解析会出错；
+# 其余一律 LF，免得 diff 里全是空白噪音。
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.sh    text eol=lf
+*.py    text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.json  text eol=lf
+*.parquet binary
+*.png   binary

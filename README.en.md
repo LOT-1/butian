@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/LOT-1/butian/actions/workflows/ci.yml/badge.svg)](https://github.com/LOT-1/butian/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-black.svg)](requirements.txt)
+[![Python](https://img.shields.io/badge/python-3.10%2B-black.svg)](requirements.txt)
 
 A hand-built quant system for the Chinese A-share market: a desktop app plus a pipeline that runs after every close.
 
