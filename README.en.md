@@ -55,6 +55,8 @@ The UI reads `trade_plan.csv` from disk, not some in-memory state. When the date
 
 ```
 sync_raw.py      top up the last 12 daily bars (Tencent, forward-adjusted)   ~4 min
+fetch_spot.py    whole-market snapshot, four hosts in rotation               ~1 min
+data_gate.py     stop below 97% completeness — no plan that day              ~10 s
 ml_daily.py      score all 5,580 stocks (gradient-boosted trees)              ~4 min
 quality_gate.py  fundamental check-up on the top 10 (Eastmoney F10)           ~1 min
 v20_pick.py      keep score ≥ 70 → write the buy plan                         ~1 s
@@ -62,12 +64,13 @@ v20_pick.py      keep score ≥ 70 → write the buy plan                       
 
 Each step appends a `[STEP]` line and its exit code to `live_run.log`. If the machine shuts down mid-run, the UI can name the step that died instead of leaving half a progress bar.
 
-Four files land in `quant_store/`:
+Everything lands in `quant_store/`:
 
 - `picks_blend.csv` — ten candidates (5 machine-learned, 5 linear, one per industry)
 - `quality.csv` — fundamental score and verdict for each
 - `trade_plan.csv` — what passed the gate and can be bought tomorrow
 - `watch_only.csv` — what did not, kept as evidence
+- `pred_tier.json` — which tier today's score falls into, which sets how many names and how much each
 
 ---
 
@@ -227,6 +230,10 @@ butian/
 │  └─ trading_day.py    last closed session
 ├─ quant_store/         data directory (git-ignored)
 ├─ docs/                architecture, data, strategy, FAQ
+├─ tests/               pure-logic checks (tiers, parsing, calendar, data gate)
+├─ .github/             CI and issue / PR templates
+├─ CHANGELOG.md         why each change happened
+├─ CONTRIBUTING.md      read this before touching code
 ├─ start.py             launcher (any OS)
 ├─ fetch_spot.py        whole-market snapshot
 ├─ run_live.bat         Windows shell around run_live.py

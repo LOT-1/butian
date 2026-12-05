@@ -55,6 +55,8 @@
 
 ```
 sync_raw.py      补最后 12 根日线（腾讯前复权）        ~4 min
+fetch_spot.py    全市场快照，四域名轮询兜断连           ~1 min
+data_gate.py     数据完整度 <97% 直接停，不出单          ~10 s
 ml_daily.py      全市场 5,580 只打分（梯度提升树）      ~4 min
 quality_gate.py  前 10 名做基本面体检（东财 F10）       ~1 min
 v20_pick.py      质量闸门 ≥70 分 → 出买入计划           ~1 s
@@ -62,12 +64,13 @@ v20_pick.py      质量闸门 ≥70 分 → 出买入计划           ~1 s
 
 每步都往 `live_run.log` 写 `[STEP]` 和退出码。中途被关机，界面能指出断在第几步——不是只留半截进度条。
 
-产出四个文件，都在 `quant_store/`：
+产出都在 `quant_store/`：
 
 - `picks_blend.csv` — 十只候选（5 只机器学习 + 5 只线性，行业互斥）
 - `quality.csv` — 十只的基本面打分与结论
 - `trade_plan.csv` — 通过闸门的、明天能买的
 - `watch_only.csv` — 没过闸的，留作证据
+- `pred_tier.json` — 预测分落在哪一档，决定买几只、每只多少钱
 
 ---
 
@@ -230,7 +233,10 @@ butian/
 │  └─ merge_delist.py   把退市股并回面板
 ├─ quant_store/         数据目录（git 忽略）
 ├─ docs/                架构、数据、策略、常见问题
+├─ tests/               纯逻辑自检（分档阈值、字段解析、日历、数据闸）
+├─ .github/             CI 与 issue / PR 模板
 ├─ CHANGELOG.md         每次改动的原因
+├─ CONTRIBUTING.md      改代码之前先看这个
 ├─ start.py             启动器（哪个系统都能用）
 ├─ fetch_spot.py        全市场行情快照
 ├─ run_live.bat         run_live.py 的 Windows 外壳

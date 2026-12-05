@@ -29,7 +29,7 @@ import plan21  # noqa: E402
 UI = os.path.join(paths.ui_dir(), "index.html")
 START_TAB = "plan21"
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 LOG = os.path.join(paths.STORE, "startup.log")
 
 # 界面能开起来的最小数据集合。缺一个就意味着首次使用或数据目录损坏，
