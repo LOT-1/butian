@@ -149,23 +149,37 @@ There is also a negative result worth more than the positive ones. A popular Bol
 
 ## Install
 
-Windows 10/11, Python 3.11+ (developed on 3.14).
+Windows / macOS / Linux, Python 3.9+ (developed on 3.14).
 
-```bat
+```bash
 git clone https://github.com/LOT-1/butian.git
 cd butian
 pip install -r requirements.txt
 ```
 
-WebView2 runtime is required (bundled with Win11; Win10 may need the installer).
+Three commands and you are running:
 
-Run:
-
-```bat
-步天.bat
+```bash
+python butian2/doctor.py     # check deps, endpoints, disk, data — and tell you how to fix what's red
+python butian2/build_db.py   # fetch → industry → panel → features; rerun resumes where it stopped
+python start.py              # open the window
 ```
 
-The launcher checks for `pywebview` first and installs it if missing. This is not politeness: `pythonw.exe` has no console, so a missing dependency makes the app **exit silently** — double-click, nothing happens, looks like a broken program. That happened once; the check is now in the launcher.
+`doctor.py` only reads. It exists for a plain reason: newcomers lose most of their time to environment problems, and a broken environment produces misleading errors — `ModuleNotFoundError` looks like broken code when a package is simply missing; "no data returned" looks like a dead endpoint when the network is blocking it.
+
+`build_db.py` takes about an hour the first time (5,600 tickers × 8.8 years), minutes after that. The four steps underneath — `crawl_full`, `em_industry`, `rebuild_bt`, `ml_lab` — can be run alone, but running them together means nothing gets skipped.
+
+The window needs the WebView2 runtime (bundled with Win11; Win10 may need the installer; on macOS/Linux pywebview looks for GTK or Qt, unverified). You can also skip the GUI entirely: the engine writes its plan to `quant_store/trade_plan.csv`.
+
+**Read `docs/data.en.md` before you start.** The data traps (volume units, adjustment breaks, missing delisted stocks) outnumber the code traps.
+
+### Daily update
+
+```bash
+python butian2/run_live.py    # prices → snapshot → data gate → score → fundamentals → plan
+```
+
+`run_live.bat` on Windows is only a shell around that script — the logic lives in the `.py`, because logic in a `.bat` is logic only Windows can run.
 
 ### Data
 
@@ -178,17 +192,6 @@ The repository ships no data. To run, you need:
 | `butian2/industry.csv` | code → industry mapping |
 | `butian2/features_ml.parquet` | feature table plus the `excess20` label |
 | `quant_store/*` | engine output (created on first run) |
-
-Bootstrap from scratch:
-
-```bat
-python butian2\crawl_full.py      :: fetch full history, ~1 hour, resumable
-python butian2\em_industry.py     :: industry classification
-python butian2\rebuild_bt.py      :: build the panel
-python butian2\ml_lab.py          :: build features and labels
-```
-
-**Read `docs/data.en.md` before you start.** The data traps (volume units, adjustment breaks, missing delisted stocks) outnumber the code traps.
 
 ---
 
@@ -204,18 +207,26 @@ butian/
 │  ├─ mx.py             Miaoxiang MCP client (optional, needs EM_API_KEY)
 │  └─ ui/               index.html / app.css / app.js
 ├─ butian2/             engine
+│  ├─ doctor.py         environment check
+│  ├─ build_db.py       one-command build
+│  ├─ run_live.py       daily pipeline
 │  ├─ crawl_full.py     full history fetch
+│  ├─ em_industry.py    industry classification
 │  ├─ sync_raw.py       daily bar top-up
 │  ├─ rebuild_bt.py     panel rebuild
 │  ├─ ml_lab.py         features and labels
 │  ├─ ml_daily.py       daily scoring
 │  ├─ quality_gate.py   fundamental gate
+│  ├─ data_gate.py      data completeness gate
 │  ├─ v20_pick.py       buy gate
-│  └─ pred_gate.py      prediction-tier validation
+│  ├─ pred_gate.py      prediction-tier validation
+│  └─ trading_day.py    last closed session
 ├─ quant_store/         data directory (git-ignored)
 ├─ docs/                architecture, data, strategy, FAQ
-├─ run_live.bat         daily pipeline
-└─ 步天.bat             launcher
+├─ start.py             launcher (any OS)
+├─ fetch_spot.py        whole-market snapshot
+├─ run_live.bat         Windows shell around run_live.py
+└─ 步天.bat             Windows launcher
 ```
 
 ---

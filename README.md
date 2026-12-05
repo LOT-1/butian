@@ -151,23 +151,37 @@ v20_pick.py      质量闸门 ≥70 分 → 出买入计划           ~1 s
 
 ## 安装
 
-Windows 10/11，Python 3.11 以上（开发环境是 3.14）。
+Windows / macOS / Linux，Python 3.9 以上（开发环境是 3.14）。
 
-```bat
+```bash
 git clone https://github.com/LOT-1/butian.git
 cd butian
 pip install -r requirements.txt
 ```
 
-需要 WebView2 运行时（Win11 自带；Win10 可能要先装）。
+三步走完就能用：
 
-启动：
-
-```bat
-步天.bat
+```bash
+python butian2/doctor.py     # 体检：依赖、数据源、磁盘、数据状态，红的告诉你怎么修
+python butian2/build_db.py   # 建库：抓取→行业→面板→特征，断在哪重跑就接着来
+python start.py              # 开界面
 ```
 
-`步天.bat` 会先检查 `pywebview` 在不在——缺了自动补装再启动。因为 `pythonw.exe` 没有控制台，依赖缺失时程序会**静默退出**，双击没反应，看起来像"程序坏了"。这个坑踩过一次，写进启动器了。
+`doctor.py` 只读不写。它存在的理由很实在：新手八成时间耗在环境上，而环境错了以后程序给的报错全是误导——`ModuleNotFoundError` 看着像代码坏了，其实是没装包；"没有拿到数据"看着像接口死了，其实是网络拦了。
+
+`build_db.py` 首次约一小时（5,600 只 × 8.8 年），之后增量几分钟。它背后的四步是 `crawl_full` → `em_industry` → `rebuild_bt` → `ml_lab`，可以单独跑，但一起跑不会漏。
+
+界面要 WebView2 运行时（Win11 自带；Win10 可能要先装；macOS/Linux 由 pywebview 自己找 GTK 或 Qt，未验证）。不想装图形界面也能只跑引擎，计划会写进 `quant_store/trade_plan.csv`。
+
+**先读 `docs/data.md` 再动手。** 抓数据的坑（成交量单位、复权断裂、退市股缺失）比代码多。
+
+### 日更
+
+```bash
+python butian2/run_live.py    # 补日线→快照→数据闸→打分→体检→出计划
+```
+
+Windows 用户双击 `run_live.bat` 也行，它只是这个脚本的一层壳——逻辑在 `.py` 里，因为写在 bat 里只有 Windows 认识。
 
 ### 数据
 
@@ -180,17 +194,6 @@ pip install -r requirements.txt
 | `butian2/industry.csv` | code → industry 映射 |
 | `butian2/features_ml.parquet` | 特征宽表 + `excess20` 标签 |
 | `quant_store/*` | 引擎产出（首次运行后自动生成） |
-
-从零建库：
-
-```bat
-python butian2\crawl_full.py      :: 抓全市场前复权日线（约 1 小时，断点续跑）
-python butian2\em_industry.py     :: 抓行业分类
-python butian2\rebuild_bt.py      :: 拼面板
-python butian2\ml_lab.py          :: 造特征与标签
-```
-
-**先读 `docs/data.md` 再动手。** 抓数据的坑（成交量单位、复权断裂、退市股缺失）比代码多。
 
 ---
 
@@ -206,6 +209,9 @@ butian/
 │  ├─ mx.py             妙想 MCP（可选，需 EM_API_KEY）
 │  └─ ui/               index.html / app.css / app.js
 ├─ butian2/             引擎
+│  ├─ doctor.py         环境体检
+│  ├─ build_db.py       一条命令建库
+│  ├─ run_live.py       日更流水线
 │  ├─ crawl_full.py     全量抓取
 │  ├─ em_industry.py    行业分类
 │  ├─ sync_raw.py       日更补线
@@ -213,17 +219,18 @@ butian/
 │  ├─ ml_lab.py         特征与标签
 │  ├─ ml_daily.py       当日打分
 │  ├─ quality_gate.py   基本面闸门
+│  ├─ data_gate.py      数据完整度
 │  ├─ v20_pick.py       买入闸门
-│  ├─ data_gate.py      数据完整度：没补完不出单
 │  ├─ pred_gate.py      预测分档检验
 │  ├─ trading_day.py    交易日历：最近一个已收市的交易日
 │  └─ merge_delist.py   把退市股并回面板
 ├─ quant_store/         数据目录（git 忽略）
 ├─ docs/                架构、数据、策略、常见问题
 ├─ CHANGELOG.md         每次改动的原因
+├─ start.py             启动器（哪个系统都能用）
 ├─ fetch_spot.py        全市场行情快照
-├─ run_live.bat         日更流水线
-└─ 步天.bat             启动器
+├─ run_live.bat         run_live.py 的 Windows 外壳
+└─ 步天.bat             Windows 双击启动
 ```
 
 ---

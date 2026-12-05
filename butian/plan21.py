@@ -121,12 +121,14 @@ def _pipeline():
 
     start = -1
     for i, ln in enumerate(lines):
-        if ln.startswith("====="):
+        # 老日志里有 "^C===== 时间 =====" 这种黏连（Ctrl+C 留下的半个行），
+        # 认不出块头就会退回上一块，界面显示成昨天的流水线。
+        if ln.replace("^C", "").lstrip().startswith("====="):
             start = i
     block = lines[start:] if start >= 0 else lines[-40:]
     at = ""
-    if block and block[0].startswith("====="):
-        at = block[0].strip("= ").strip()
+    if block and block[0].replace("^C", "").lstrip().startswith("====="):
+        at = block[0].replace("^C", "").strip("= ").strip()
     steps = [ln.replace("[STEP]", "").strip() for ln in block if ln.startswith("[STEP]")]
     done = any(ln.startswith("[DONE]") for ln in block)
     bad = any("Traceback" in ln or "Error" in ln for ln in block[-15:])
