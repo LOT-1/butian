@@ -116,7 +116,15 @@ MIT licence, yes. Compliance for data and endpoints is your responsibility.
 
 **I changed the tier thresholds in `v20_pick.py` and the UI is wrong.**
 
-`TIERS` in `butian/plan21.py` is a hard-coded copy. Change both. The duplication is deliberate: a UI that silently reads a broken threshold would display a wrong position size, which is worse than an obvious mismatch.
+`TIERS` in `butian/plan21.py` is a hard-coded copy. Change both. The duplication is deliberate: a UI that silently reads a broken threshold would display a wrong position size, which is worse than an obvious mismatch. `tests/test_pure.py` compares the two tier by tier, so changing one side turns CI red.
+
+**What do I run after changing code?**
+
+```bash
+python tests/test_pure.py
+```
+
+Seven tests, two seconds. CI runs the same thing plus a syntax check on two Python versions. Backtests are not included — those take an hour.
 
 **How do I add a page?**
 
