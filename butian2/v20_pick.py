@@ -32,6 +32,42 @@ TARGET_PCT = 1.12
 HOLD_DAYS = 20
 
 
+def _last_close(code):
+    """raw 里最后一根收盘价。取不到就返回 0，让调用方回退。"""
+    p = os.path.join(BASE, "raw", code + ".parquet")
+    if not os.path.exists(p):
+        return 0.0
+    try:
+        d = pd.read_parquet(p, columns=["date", "close"]).sort_values("date")
+        return float(d["close"].iloc[-1])
+    except Exception:
+        return 0.0
+
+
+def _holdings():
+    """账上还压着多少仓。
+
+    这个数不读，计划就会按"满本金"下单：旧仓 7,851 加新单 12,468，
+    三万的账户瞬间到六七成。仓位是在最容易被忽略的地方翻倍的。
+    """
+    p = os.path.join(STORE, "holdings.csv")
+    if not os.path.exists(p):
+        return []
+    try:
+        h = pd.read_csv(p, dtype={"code": str})
+    except Exception:
+        return []
+    out = []
+    for _, r in h.iterrows():
+        code = str(r.get("code") or "").zfill(6)
+        n = int(float(r.get("shares") or 0))
+        px = _last_close(code) or float(r.get("price") or 0)
+        out.append({"code": code, "name": str(r.get("name") or ""), "shares": n,
+                    "price": round(px, 2), "mv": round(n * px, 0),
+                    "date": str(r.get("date") or "")})
+    return out
+
+
 def main():
     pb = pd.read_csv(os.path.join(STORE, "picks_blend.csv"), dtype={"code": str})
     pb["code"] = pb["code"].str.zfill(6)
@@ -66,6 +102,15 @@ def main():
         tier, max_n, per = "极弱", 1, MIN_ONE
 
     buy = m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
+    # 新单不能把旧仓顶出预算。可用额度 = 本金 − 已持仓市值。
+    hold = _holdings()
+    hold_mv = sum(x["mv"] for x in hold)
+    avail = max(0.0, CAP - hold_mv)
+    while len(buy) > 0 and per * len(buy) > avail:
+        if avail / len(buy) >= MIN_ONE:
+            per = float(int((avail / len(buy)) // 100) * 100)
+            break
+        buy = buy.iloc[:-1]
     rest = m[~(m.index.isin(buy.index))].copy()
 
     date = str(pb["date"].iloc[0]) if "date" in pb.columns and len(pb) else ""
@@ -79,6 +124,7 @@ def main():
     with open(os.path.join(STORE, "pred_tier.json"), "w", encoding="utf-8") as f:
         json.dump({"date": date, "tier": tier, "pred_mean": round(top5_pred, 4),
                    "max_n": int(max_n), "per": float(per),
+                   "hold_mv": round(hold_mv, 0), "avail": round(avail, 0),
                    "at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")},
                   f, ensure_ascii=False, indent=1)
 
@@ -113,7 +159,11 @@ def main():
         print("  %-6s %-8s %s  %5.2f元  %5d股  %6.0f元  止损%5.2f  目标%5.2f  分%d"
               % (r["code"], r["name"], r["engine"], r["price_plan"], r["shares"],
                  r["amount"], r["stop"], r["target"], r["score"]))
-    cash = CAP - out["amount"].sum()
+    cash = CAP - hold_mv - out["amount"].sum()
+    if hold_mv > 0:
+        print("旧仓 %.0f 元（%s），可用 %.0f 元；本次 %.0f 元，合计仓位 %.1f%%"
+              % (hold_mv, "、".join("%s %d股" % (x["code"], x["shares"]) for x in hold),
+                 avail, out["amount"].sum(), (hold_mv + out["amount"].sum()) / CAP * 100))
     print("合计 %.0f 元，留现金 %.0f 元（闲置当日做 GC001 逆回购，年化约 1.45%%）" % (out["amount"].sum(), cash))
     print("执行：次日 9:35-9:45 限价挂单；较前收高开 >3% 跳过该只；未成交次日再挂")
     print("成本：单笔最低佣金 5 元，当前单只 %.0f 元下约 %.3f%%/边；双边含印花约 %.3f%%"

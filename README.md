@@ -220,6 +220,7 @@ butian/
 ├─ quant_store/         数据目录（git 忽略）
 ├─ docs/                架构、数据、策略、常见问题
 ├─ CHANGELOG.md         每次改动的原因
+├─ fetch_spot.py        全市场行情快照
 ├─ run_live.bat         日更流水线
 └─ 步天.bat             启动器
 ```

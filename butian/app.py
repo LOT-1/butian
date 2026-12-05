@@ -350,7 +350,9 @@ def main():
             显示得糟——之前右边一整栏被切掉，就是因为没人量过这个数。
             """
             import time
-            time.sleep(3.0)
+            # 5 秒而不是 3 秒：首页要等 pywebview 的 api 挂上来再取计划，
+            # 机器慢的时候 3 秒只够看到空白页，探针会误报"没数据"。
+            time.sleep(5.0)
             try:
                 cw = win.evaluate_js("window.innerWidth")
                 ch = win.evaluate_js("window.innerHeight")
@@ -363,6 +365,11 @@ def main():
                 rows = win.evaluate_js(
                     "document.querySelectorAll('#p21Table .r').length")
                 _log("plan21 head=%r rows=%s" % (head, rows))
+                # 告警条是第二道探针：仓位、过期、流水线断点都往这里写，
+                # 它空着就说明页面只画了表、没判风险。
+                warn = win.evaluate_js(
+                    "(document.getElementById('p21Warn')||{}).textContent")
+                _log("plan21 warn=%r" % (warn,))
             except Exception as e:
                 _log("probe fail %r" % (e,))
 

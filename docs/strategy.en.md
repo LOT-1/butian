@@ -215,6 +215,16 @@ Maximum model confidence, minimum fundamental quality. The first time that split
 
 The rule: **the quality gate has veto power; the prediction score only decides how much, never whether.**
 
+### A fourth gate: existing positions first
+
+All three gates answer "buy or not" and "how much". None of them answers "how much is already on the book."
+
+That gap is practical. The engine sizes every order against ¥30,000 of fresh capital, while the account still holds two old names. New orders ¥12,468 plus old positions ¥8,382 is 69.5% exposure, yet the page reports "58% in cash". Each sentence is true; together they are a lie.
+
+`v20_pick.py` now reads `holdings.csv`, marks positions to the latest close, and sets the spendable amount to capital minus position value. When the budget does not fit, it drops names from the lowest score upward rather than forcing the count. The plan page prints old positions, new orders and total exposure on one line, and turns the warning bar red above 60%.
+
+This gate does not change expected return. It changes one thing: **you stop doubling your exposure without noticing.** No leverage was added, but the risk was.
+
 ## When this stops working
 
 Written here rather than buried in a disclaimer:

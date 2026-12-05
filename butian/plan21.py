@@ -135,6 +135,45 @@ def _pipeline():
             "tail": "\n".join([x for x in block[-6:] if x.strip()])}
 
 
+def _last_close(code):
+    p = os.path.join(RAW, code + ".parquet")
+    if not os.path.exists(p):
+        return 0.0
+    try:
+        import pandas as pd
+        d = pd.read_parquet(p, columns=["date", "close"]).sort_values("date")
+        return float(d["close"].iloc[-1])
+    except Exception:
+        return 0.0
+
+
+def _holdings():
+    """账上还压着哪些票。
+
+    引擎按"本金 3 万"下单，看不见旧仓。旧仓 8 千、新单 1.2 万，
+    账面就是 69% 仓位——和页面上写的"留现金 58%"是两回事。
+    这里把两笔钱摆在一起算，界面才不会骗人。
+    """
+    rows = _csv("holdings.csv")
+    out = []
+    for r in rows:
+        code = str(r.get("code") or "").zfill(6)
+        n = _i(r.get("shares"))
+        if not n:
+            continue
+        cost = _f(r.get("price"))
+        px = _last_close(code) or cost
+        out.append({
+            "code": code, "name": r.get("name") or "",
+            "shares": n, "cost": round(cost, 2), "price": round(px, 2),
+            "mv": round(n * px, 0),
+            "pnl": round((px - cost) * n, 0) if cost else 0,
+            "pnl_pct": round((px / cost - 1) * 100, 2) if cost else 0,
+            "date": r.get("date") or "",
+        })
+    return out
+
+
 def plan():
     """给界面的一份完整计划。缺文件就明说缺，不编。"""
     rows = _csv("trade_plan.csv")
@@ -161,7 +200,10 @@ def plan():
 
     cap = _f(conf.get("capital"), 30000.0)
     invest = sum(_f(r.get("amount")) for r in rows)
-    cash = max(0.0, cap - invest)
+    hold = _holdings()
+    hold_mv = sum(x["mv"] for x in hold)
+    exposure = hold_mv + invest
+    cash = max(0.0, cap - exposure)
 
     out_rows = []
     for r in rows:
@@ -216,8 +258,13 @@ def plan():
             "invest": round(invest, 0),
             "cash": round(cash, 0),
             "cash_pct": round(cash / cap * 100, 1) if cap else 0,
+            "hold_mv": round(hold_mv, 0),
+            "exposure": round(exposure, 0),
+            "exposure_pct": round(exposure / cap * 100, 1) if cap else 0,
+            "avail": round(max(0.0, cap - hold_mv), 0),
             "gc001": 1.45,
         },
+        "hold": hold,
         "rows": out_rows,
         "watch": w_rows,
         "gate": {"total": len(qual), "passed": pass_n,
@@ -254,8 +301,21 @@ def markdown():
                     format(int(r["amount"]), ","), r["stop"], r["target"], r["score"]))
     b = d["budget"]
     L.append("")
-    L.append("合计投入 %s 元，留现金 %s 元（%s%%），闲置当日做 GC001。"
-             % (format(int(b["invest"]), ","), format(int(b["cash"]), ","), b["cash_pct"]))
+    if d["hold"]:
+        L.append("旧仓 %s 元（%s）。" % (format(int(b["hold_mv"]), ","), "、".join(
+            "%s %s %d股 成本%.2f 现价%.2f %+.0f元" % (h["code"], h["name"], h["shares"],
+                                                   h["cost"], h["price"], h["pnl"])
+            for h in d["hold"])))
+        L.append("本次投入 %s 元，合计仓位 %s%%（%s 元），可用现金 %s 元。"
+                 % (format(int(b["invest"]), ","), b["exposure_pct"],
+                    format(int(b["exposure"]), ","), format(int(b["cash"]), ",")))
+        if b["exposure_pct"] >= 60:
+            L.append("")
+            L.append("> **仓位 %s%%，偏重。** 旧仓不先了结，新单就没有腾挪余地："
+                     "两只同时打到止损，亏损约本金的 13%%。" % b["exposure_pct"])
+    else:
+        L.append("合计投入 %s 元，留现金 %s 元（%s%%），闲置当日做 GC001。"
+                 % (format(int(b["invest"]), ","), format(int(b["cash"]), ","), b["cash_pct"]))
     L.append("")
     L.append("执行：次日 9:35–9:45 限价挂单；较前收高开 >3% 跳过该只；未成交次日再挂。")
     L.append("")

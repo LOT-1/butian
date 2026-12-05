@@ -1644,6 +1644,11 @@ function paintPlan21() {
     const eng = [...new Set(rows.map((r) => r.engine))].join("＋");
     sub = `${eng} 引擎 · ${g.passed}/${g.total} 只过闸 · 次日 9:35–9:45 限价挂单，高开 >3% 跳过`;
   }
+  // 旧仓不清，页面只写"留现金 x 元"就是在骗人：那笔钱还压在别的票上。
+  if (rows.length && (b.hold_mv || 0) > 0) {
+    head = `${rows.length} 只，${p21m(b.invest)} 元 · 旧仓未清`;
+    sub += ` · 旧仓 ${p21m(b.hold_mv)} 元，合计仓位 ${b.exposure_pct}%`;
+  }
   $("p21Head").textContent = head;
   $("p21Sub").textContent = sub;
 
@@ -1667,6 +1672,10 @@ function paintPlan21() {
     }
   } else if (!rows.length && p.state !== "ok") {
     msgs.push("<b>今天没有生成计划。</b>看右下角流水线断在哪一步。");
+  }
+  if (rows.length && (b.hold_mv || 0) > 0 && (b.exposure_pct || 0) >= 60) {
+    msgs.push(`<b>总仓位 ${b.exposure_pct}%，偏重。</b>旧仓 ${p21m(b.hold_mv)} 元还压着，` +
+              `新单下完只剩 ${p21m(b.cash)} 元现金；旧仓不先了结，新单亏了也没有补的余地。`);
   }
   warn.innerHTML = msgs.join("<br>");
   warn.classList.toggle("on", msgs.length > 0);
@@ -1717,8 +1726,19 @@ function paintPlan21() {
     (p.steps || []).slice(-5).map((x) => `<div class="li">${x}</div>`).join("");
 }
 
+// pywebview 把 api 挂到 window 上是异步的，启动那一瞬可能还没有。
+// 直接 return 会让首页停在"—"，看起来像没数据——其实只是问得太早。
+async function waitApi(ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (window.pywebview && window.pywebview.api) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
+
 async function loadPlan21() {
-  if (!window.pywebview || !window.pywebview.api) return;
+  if (!(await waitApi(10000))) return;
   try {
     P21 = await window.pywebview.api.plan21();
   } catch (e) {
