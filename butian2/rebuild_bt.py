@@ -84,7 +84,9 @@ def sim(p, step=5, top_n=2, buf_mult=10, max_rep=2, expo=1.0, capital=30000.0, s
             codes = keep + add
         turn = 1.0 if prev is None else len(set(codes) - set(prev)) / max(len(codes), 1)
         turns.append(turn)
-        cost = turn * (0.00102 * 2 + 0.0005 + 0.001)       # 佣金万3+过户万0.1 / 印花万5 / 滑点0.1%
+        # 每单位换手总成本 35.4bp：双边 0.00102*2 + 卖出印花 0.0005 + 额外滑点 0.001
+        # 注：0.00102 的分项拆解（佣金/过户/滑点）尚未独立复核，改动会影响历史回测口径
+        cost = turn * (0.00102 * 2 + 0.0005 + 0.001)
         costs.append(cost)
         rows = p[(p["date"] == d) & (p["code"].isin(codes))]
         f = rows["fwd5"].mean() if len(rows) else np.nan

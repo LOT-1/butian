@@ -36,8 +36,13 @@ def log(msg):
 def build_features():
     fp = os.path.join(BASE, "features_ml.parquet")
     if os.path.exists(fp):
+        cached = pd.read_parquet(fp)
+        if "f_hist" not in cached.columns:
+            # 兼容旧缓存：按 code 内行序补出交易日计数，避免 KeyError
+            cached = cached.sort_values(["code", "date"]).reset_index(drop=True)
+            cached["f_hist"] = cached.groupby("code", observed=True).cumcount() + 1
         log("复用特征缓存 features_ml.parquet")
-        return pd.read_parquet(fp)
+        return cached
 
     log("读取面板…")
     p = pd.read_parquet(os.path.join(BASE, "panel_all.parquet"),
@@ -49,6 +54,7 @@ def build_features():
         p[c] = p[c].astype("float64")
 
     g = p.groupby("code", observed=True)
+    p["f_hist"] = g.cumcount() + 1  # 上市至今交易日数，供新股过滤使用（与 ml_daily.py 一致）
     log("计算特征…")
     ret = p["close"].pct_change()
     p["ret1"] = ret
@@ -86,7 +92,7 @@ def build_features():
 
     feat = ["f_mom5", "f_mom20", "f_mom60", "f_rev1", "f_vol20", "f_vol60", "f_amt_chg",
             "f_illiq", "f_logamt", "f_max20", "f_skew20", "f_pos20", "f_turnchg", "f_hi250", "f_lo250", "f_gap"]
-    p = p[["date", "code", "close", "amount", "fwd20", "excess20", "is_st", "f_amt20"] + feat]
+    p = p[["date", "code", "close", "amount", "fwd20", "excess20", "is_st", "f_amt20", "f_hist"] + feat]
     p.to_parquet(fp, index=False)
     log("特征写入 %s，行数 %d" % (fp, len(p)))
     return p
