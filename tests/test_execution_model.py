@@ -7,7 +7,9 @@ from datetime import date
 
 sys.path.insert(0, "butian2")
 from execution_model import apply_execution_caliber, cost_decomposition_report, self_test
-from market_state import MarketState, combined_budget, self_test as state_self_test
+from market_state import (MarketState, calendar_status, combined_budget,
+                          self_test as state_self_test)
+from capacity import self_test as capacity_self_test
 
 
 class TestExecutionModel(unittest.TestCase):
@@ -46,6 +48,15 @@ class TestExecutionModel(unittest.TestCase):
         cautious = combined_budget(date(2027, 6, 1), MarketState(0.60, -4.0, 0, -5.0))
         self.assertEqual(cautious["tier"], "defensive")
         self.assertEqual(cautious["budget"], 0.3)
+
+    def test_calendar_staleness(self):
+        self.assertTrue(calendar_status(date(2028, 1, 1))["review_required"])
+        self.assertFalse(calendar_status(date(2027, 3, 1))["review_required"])
+
+    def test_capacity_guard(self):
+        out = capacity_self_test()
+        self.assertEqual(out["small_capital"]["breaches"], 0)
+        self.assertEqual(out["large_order"]["breaches"], 1)
 
 
 if __name__ == "__main__":

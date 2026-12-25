@@ -68,9 +68,40 @@ def _holdings():
     return out
 
 
+def _market_budget(d_str):
+    """读取 quant_store/market_state.json，输出风险预算上限。
+
+    文件缺失时返回 1.0，保持旧行为不变；文件存在但字段不全时 fail-closed
+    返回 0.0，避免半张状态表被当成正常市况放行满仓。
+    """
+    p = os.path.join(STORE, "market_state.json")
+    if not os.path.exists(p):
+        return {"budget": 1.0, "tier": "unknown", "events": [],
+                "calendar_stale": False, "source": "absent"}
+    import json as _json
+    from datetime import date as _date
+    from market_state import MarketState, combined_budget
+    try:
+        g = _json.load(open(p, encoding="utf-8"))
+        st = MarketState(
+            turnover_ratio_250=float(g["turnover_ratio_250"]),
+            margin_trend_20d=float(g["margin_trend_20d"]),
+            etf_flow_20d=int(g["etf_flow_20d"]),
+            semi_vs_dividend_60d=float(g["semi_vs_dividend_60d"]),
+        )
+    except Exception as e:
+        return {"budget": 0.0, "tier": "invalid", "events": [],
+                "calendar_stale": False, "source": "invalid: %s" % e}
+    d = _date.fromisoformat(d_str) if d_str else _date.today()
+    out = combined_budget(d, st)
+    out["source"] = "market_state.json"
+    return out
+
+
 def main():
     pb = pd.read_csv(os.path.join(STORE, "picks_blend.csv"), dtype={"code": str})
     pb["code"] = pb["code"].str.zfill(6)
+    date = str(pb["date"].iloc[0]) if "date" in pb.columns and len(pb) else ""
 
     qp = os.path.join(STORE, "quality.csv")
     if not os.path.exists(qp):
@@ -101,19 +132,30 @@ def main():
     else:
         tier, max_n, per = "极弱", 1, MIN_ONE
 
-    buy = m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
-    # 新单不能把旧仓顶出预算。可用额度 = 本金 − 已持仓市值。
+    # 市场状态只收紧风险预算上限，不生成买卖点；文件缺失时保持旧行为。
+    mb = _market_budget(date)
+    budget = float(mb["budget"])
     hold = _holdings()
     hold_mv = sum(x["mv"] for x in hold)
-    avail = max(0.0, CAP - hold_mv)
-    while len(buy) > 0 and per * len(buy) > avail:
-        if avail / len(buy) >= MIN_ONE:
-            per = float(int((avail / len(buy)) // 100) * 100)
-            break
-        buy = buy.iloc[:-1]
+    if budget <= 0.0:
+        print("市场状态预算为 0（%s / %s），今日不出新单" % (mb["tier"], mb["source"]))
+        max_n, per, avail = 0, 0.0, 0.0
+        buy = m.iloc[0:0].copy()
+    else:
+        max_n = max(1, int(max_n * budget))
+        per = per * budget
+        buy = m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
+        # 新单不能把旧仓顶出预算。可用额度 = 本金 − 已持仓市值，再受状态预算约束。
+        avail = max(0.0, min(CAP - hold_mv, CAP * budget))
+        while len(buy) > 0 and per * len(buy) > avail:
+            if avail / len(buy) >= MIN_ONE:
+                per = float(int((avail / len(buy)) // 100) * 100)
+                break
+            buy = buy.iloc[:-1]
+        if mb["review_required"]:
+            print("警告：事件日历已过期，需人工复核更新 market_state.py")
     rest = m[~(m.index.isin(buy.index))].copy()
 
-    date = str(pb["date"].iloc[0]) if "date" in pb.columns and len(pb) else ""
     today = trading_day.last_closed()
     if date != today:
         print("拒绝生成：picks_blend.csv 是 %s 的名单，不是今天 %s。" % (date or "未知", today))
@@ -139,6 +181,8 @@ def main():
     with open(os.path.join(STORE, "pred_tier.json"), "w", encoding="utf-8") as f:
         json.dump({"date": date, "tier": tier, "pred_mean": round(top5_pred, 4),
                    "max_n": int(max_n), "per": float(per),
+                   "market_budget": budget, "market_state": mb["tier"],
+                   "market_events": mb["events"], "calendar_stale": mb["calendar_stale"],
                    "hold_mv": round(hold_mv, 0), "avail": round(avail, 0),
                    "at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")},
                   f, ensure_ascii=False, indent=1)

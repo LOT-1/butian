@@ -16,6 +16,7 @@
 预测目标用「超额」而不是「绝对涨幅」：目标 = fwd20 - 当日全市场等权 fwd20，
 这样模型学的是选股，不是猜大盘。
 """
+import argparse
 import os
 import time
 
@@ -23,10 +24,22 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+from execution_model import apply_execution_caliber, cost_decomposition_report
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 COST = 0.0035
 TOP_N, STEP, MAX_IND = 10, 20, 1
 MIN_AMT = 2e7
+
+# 成本情景：legacy 为历史回测口径，其余为 execution_model 的显式分项
+_EXP = cost_decomposition_report()
+COST_PROFILES = {
+    "legacy": COST,
+    "explicit_post": _EXP["explicit_round_trip_bp_post_20230828"] / 10000.0,
+    "explicit_pre": _EXP["explicit_round_trip_bp_pre_20230828"] / 10000.0,
+    "slip20": (_EXP["explicit_round_trip_bp_post_20230828"] + 10.0) / 10000.0,
+    "slip30": (_EXP["explicit_round_trip_bp_post_20230828"] + 20.0) / 10000.0,
+}
 
 
 def log(msg):
@@ -98,7 +111,44 @@ def build_features():
     return p
 
 
-def main():
+def _caliber_report(pr, panel_path):
+    """若提供含次日 OHLC 的面板，按三套执行口径复核预测前 TOP_N 名单。"""
+    if not panel_path:
+        return None
+    cols = ["date", "code", "close", "next_open", "next_close", "next_low", "limit_up_next"]
+    pan = pd.read_parquet(panel_path)
+    miss = [c for c in cols if c not in pan.columns]
+    if miss:
+        log("执行口径复核跳过：面板缺列 %s" % miss)
+        return None
+    pan = pan[cols].copy()
+    pan["code"] = pan["code"].astype(str).str.zfill(6)
+    pan["date"] = pd.to_datetime(pan["date"])
+    sel = pr[["date", "code", "pred"]].copy()
+    sel["date"] = pd.to_datetime(sel["date"])
+    sel["code"] = sel["code"].astype(str).str.zfill(6)
+    m = sel.merge(pan, on=["date", "code"], how="inner")
+    m = m.sort_values(["date", "pred"], ascending=[True, False])
+    picks = m.groupby("date", group_keys=False).head(TOP_N)
+    rows = picks.to_dict("records")
+    out = {c: apply_execution_caliber(rows, c) for c in
+           ("close_next", "next_open", "limit_price_fill")}
+    log("\n【执行口径对照】%s ~ %s（%d 个持仓行）" %
+        (str(picks["date"].min())[:10], str(picks["date"].max())[:10], len(rows)))
+    for k, v in out.items():
+        log("  %-16s 成交率 %.1f%%  均值 %.3f%%  拒单 %s" %
+            (k, v["fill_rate"] * 100, v["mean_ret"] * 100, v["reject_reasons"]))
+    return {k: {kk: vv for kk, vv in v.items() if kk != "returns"} for k, v in out.items()}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="步天 ML 离线滚动重训与模拟")
+    ap.add_argument("--cost-profile", choices=sorted(COST_PROFILES), default="legacy",
+                    help="成本口径；默认 legacy 保持历史结果不变")
+    ap.add_argument("--caliber-panel", default="",
+                    help="含 close/next_open/next_close/next_low/limit_up_next 的面板路径，用于三口径复核")
+    args = ap.parse_args(argv)
+    cost_rate = COST_PROFILES[args.cost_profile]
     t0 = time.time()
     p = build_features()
     ind = pd.read_csv(os.path.join(BASE, "industry.csv"), dtype={"code": str})
@@ -168,7 +218,7 @@ def main():
         hold = snap[snap["code"].isin(pick)]
         r = float(hold["fwd20"].mean())
         turn = len(set(pick) - set(prev)) / max(len(pick), 1)
-        net = r - turn * COST
+        net = r - turn * cost_rate
         nav *= (1 + net)
 
         # 随机对照：同一批股票里随机抽 10 只，行业限制同样生效
@@ -181,7 +231,7 @@ def main():
                 continue
             rp.append(c0)
             rc[ind0] = rc.get(ind0, 0) + 1
-        rand_nav *= (1 + float(snap[snap["code"].isin(rp)]["fwd20"].mean()) - 0.89 * COST)
+        rand_nav *= (1 + float(snap[snap["code"].isin(rp)]["fwd20"].mean()) - 0.89 * cost_rate)
 
         bench_nav *= (1 + float(snap["fwd20"].mean()))
         rows.append((d, r, turn, nav, rand_nav))
@@ -193,7 +243,10 @@ def main():
     b_ann = bench_nav ** (1 / yrs) - 1
     dd = (c["nav"] / c["nav"].cummax() - 1).min()
     shp = c["ret"].mean() / c["ret"].std() * np.sqrt(252 / STEP)
-    log("\n【机器学习组合】%s ~ %s（%.2f 年）" % (c["date"].iloc[0].date(), c["date"].iloc[-1].date(), yrs))
+    log("\n【机器学习组合】%s ~ %s（%.2f 年）｜成本口径 %s = %.1fbp" %
+        (c["date"].iloc[0].date(), c["date"].iloc[-1].date(), yrs,
+         args.cost_profile, cost_rate * 10000))
+    _caliber_report(pr, args.caliber_panel)
     log("  年化 %.2f%%  基准 %.2f%%  超额 %.2f%%  最大回撤 %.1f%%  夏普 %.2f  年均换手 %.0f%%"
         % (ann * 100, b_ann * 100, (ann - b_ann) * 100, dd * 100, shp, c["turn"].mean() * 100))
     rann = c["rand_nav"].iloc[-1] ** (1 / yrs) - 1

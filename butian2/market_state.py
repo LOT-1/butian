@@ -66,10 +66,24 @@ def event_multiplier(d: date, calendar=EVENT_CALENDAR) -> tuple[float, list[str]
     return (0.5 if hits else 1.0), hits
 
 
+def calendar_status(d: date, calendar=EVENT_CALENDAR) -> dict:
+    """事件日历时效自检：过期未复核时不得静默当作"无事件"。"""
+    last_end = max((start + timedelta(days=window) for start, window, _ in calendar),
+                   default=None)
+    stale = last_end is not None and d > last_end
+    return {
+        "last_event_end": last_end.isoformat() if last_end else None,
+        "stale": stale,
+        "review_required": stale,
+        "note": "事件日历需每年人工复核；过期后事件降仓失效，输出会显式标记" if stale else "",
+    }
+
+
 def combined_budget(d: date, state: MarketState,
                     calendar=EVENT_CALENDAR) -> dict:
     tier = risk_budget(state)
     ev_mult, hits = event_multiplier(d, calendar)
+    cal = calendar_status(d, calendar)
     return {
         "date": d.isoformat(),
         "tier": tier,
@@ -77,6 +91,8 @@ def combined_budget(d: date, state: MarketState,
         "event_multiplier": ev_mult,
         "budget": TIER_MULTIPLIER[tier] * ev_mult,
         "events": hits,
+        "calendar_stale": cal["stale"],
+        "review_required": cal["review_required"],
         "note": "风险预算上限，不生成买卖点；宏观只做背景与压力测试",
     }
 
@@ -92,6 +108,8 @@ def self_test() -> dict:
     assert out["depressed"]["budget"] == 0.0
     assert out["depressed"]["events"]
     assert out["normal"]["tier"] == "normal" and out["normal"]["budget"] == 1.0
+    assert out["depressed"]["review_required"] is False
+    assert calendar_status(date(2028, 1, 1))["review_required"] is True
     return out
 
 

@@ -118,6 +118,17 @@ def main():
             "rev_yoy", "np_yoy", "kcf_yoy", "roe", "gm", "ocf_ps", "eps", "ocf_eps", "debt",
             "main_20d", "main_pos", "notes"]
     df[cols].to_csv(os.path.join(STORE, "quality.csv"), index=False, encoding="utf-8-sig")
+    # 东财 F10 是当日快照，无法还原历史时点财务数据（PIT）。
+    # 显式落盘元数据，禁止把 quality.csv 当成回测输入，否则构成前视偏差。
+    import json as _json
+    with open(os.path.join(STORE, "quality_meta.json"), "w", encoding="utf-8") as f:
+        _json.dump({
+            "as_of": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"),
+            "point_in_time": False,
+            "live_only": True,
+            "source": "东方财富 F10 当日快照",
+            "warning": "仅可用于当日买入闸门；历史回测使用会引入前视偏差",
+        }, f, ensure_ascii=False, indent=1)
     for _, r in df.iterrows():
         print("%-6s %-8s %5.2f元 分%3d %-4s 净利%+.0f%% 扣非%+.0f%% ROE%.1f 毛利%.0f%% OCF/EPS%s 负债%.0f%% PE%.1f 换手%.2f%% 量比%s 主力%s | %s"
               % (r["code"], r["name"], r["price"], r["score"], r["verdict"],
