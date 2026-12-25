@@ -114,9 +114,29 @@ def main():
         except Exception as e:
             print("ERR", c, e)
     df = pd.DataFrame(rows).sort_values("score", ascending=False)
+    # PIT 校验：对 PIT 表覆盖的标的给出严格按披露日可见的分数；
+    # 未覆盖标的仍为 F10 当日快照，不得混淆两者。
+    import sys as _sys
+    _B = os.path.dirname(os.path.abspath(__file__))
+    if _B not in _sys.path:
+        _sys.path.insert(0, _B)
+    from pit_gate import as_of, load_pit, pit_score
+    pit = load_pit()
+    today = pd.Timestamp.now().strftime("%Y-%m-%d")
+    df["pit_period"] = ""
+    df["pit_as_of"] = ""
+    df["pit_score"] = None
+    covered = 0
+    for i, c in enumerate(df["code"]):
+        rec = as_of(pit, c, today)
+        if rec is not None:
+            covered += 1
+            df.iat[i, df.columns.get_loc("pit_period")] = rec["period"]
+            df.iat[i, df.columns.get_loc("pit_as_of")] = rec["disclosure_date"]
+            df.iat[i, df.columns.get_loc("pit_score")] = pit_score(rec)
     cols = ["code", "name", "price", "score", "verdict", "pe", "turn", "vr", "amt20", "period",
             "rev_yoy", "np_yoy", "kcf_yoy", "roe", "gm", "ocf_ps", "eps", "ocf_eps", "debt",
-            "main_20d", "main_pos", "notes"]
+            "main_20d", "main_pos", "pit_period", "pit_as_of", "pit_score", "notes"]
     df[cols].to_csv(os.path.join(STORE, "quality.csv"), index=False, encoding="utf-8-sig")
     # 东财 F10 是当日快照，无法还原历史时点财务数据（PIT）。
     # 显式落盘元数据，禁止把 quality.csv 当成回测输入，否则构成前视偏差。
@@ -127,6 +147,14 @@ def main():
             "point_in_time": False,
             "live_only": True,
             "source": "东方财富 F10 当日快照",
+            "pit_check": {
+                "enabled": bool(pit),
+                "codes": len(pit),
+                "rows": sum(len(v) for v in pit.values()),
+                "covered_candidates": covered,
+                "source": "妙想 MCP / 东方财富数据浏览器「定期报告实际披露日期」",
+                "warning": "pit_score 仅覆盖 PIT 表内标的；未覆盖标的仍为 F10 当日快照",
+            },
             "warning": "仅可用于当日买入闸门；历史回测使用会引入前视偏差",
         }, f, ensure_ascii=False, indent=1)
     for _, r in df.iterrows():
