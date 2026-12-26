@@ -15,6 +15,7 @@ v20 的做法：
 import json
 import os
 
+import numpy as np
 import pandas as pd
 
 import trading_day
@@ -71,8 +72,9 @@ def _holdings():
 def _market_budget(d_str):
     """读取 quant_store/market_state.json，输出风险预算上限。
 
-    文件缺失时返回 1.0，保持旧行为不变；文件存在但字段不全时 fail-closed
-    返回 0.0，避免半张状态表被当成正常市况放行满仓。
+    文件缺失时返回 1.0，保持旧行为不变；文件存在但字段不全、日期与目标交易日
+    不一致或显式标注 review_required 时 fail-closed 返回 0.0，
+    避免拿过期或半张状态表配今天的单。
     """
     p = os.path.join(STORE, "market_state.json")
     if not os.path.exists(p):
@@ -82,7 +84,8 @@ def _market_budget(d_str):
     from datetime import date as _date
     from market_state import MarketState, combined_budget
     try:
-        g = _json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as f:
+            g = _json.load(f)
         st = MarketState(
             turnover_ratio_250=float(g["turnover_ratio_250"]),
             margin_trend_20d=float(g["margin_trend_20d"]),
@@ -93,9 +96,71 @@ def _market_budget(d_str):
         return {"budget": 0.0, "tier": "invalid", "events": [],
                 "calendar_stale": False, "source": "invalid: %s" % e}
     d = _date.fromisoformat(d_str) if d_str else _date.today()
+    state_date = str(g.get("date") or "").strip()
+    if state_date:
+        try:
+            if _date.fromisoformat(state_date) != d:
+                return {"budget": 0.0, "tier": "stale_state", "events": [],
+                        "calendar_stale": False,
+                        "source": "stale: market_state.json 日期 %s != 目标交易日 %s" % (state_date, d.isoformat())}
+        except ValueError:
+            return {"budget": 0.0, "tier": "invalid", "events": [],
+                    "calendar_stale": False, "source": "invalid: state date %s" % state_date}
+    if bool(g.get("review_required")):
+        return {"budget": 0.0, "tier": "review_required", "events": [],
+                "calendar_stale": True, "source": "market_state.json review_required"}
     out = combined_budget(d, st)
     out["source"] = "market_state.json"
     return out
+
+
+def size_plan(buy, per, avail, min_one=MIN_ONE, lot=100):
+    """按单只预算与可用额度生成整手计划，买不起一手就剔除，绝不强行补到 100 股。
+
+    逐只按原有顺序（已按质量分排序）尝试，跳过过贵标的后继续看后面的便宜标的；
+    返回 (入选行, 剔除原因计数)。所有约束均为硬约束：
+      per >= min_one、shares >= lot、shares * price <= min(per, avail_remaining)。
+    """
+    if per < min_one or avail <= 0:
+        return buy.iloc[0:0].copy(), {"below_min_one": len(buy)}
+    picks, dropped = [], {}
+    remaining = float(avail)
+    for _, row in buy.iterrows():
+        px = float(row["price_plan"])
+        if not (px > 0) or not (np.isfinite(px)):
+            dropped["invalid_price"] = dropped.get("invalid_price", 0) + 1
+            continue
+        cap = min(float(per), remaining)
+        shares = int(cap / px // lot) * lot
+        if shares < lot:
+            dropped["lot_or_budget"] = dropped.get("lot_or_budget", 0) + 1
+            continue
+        picks.append((row.name, shares, round(shares * px, 2)))
+        remaining -= shares * px
+    if not picks:
+        return buy.iloc[0:0].copy(), dropped
+    plan = buy.loc[[i for i, _, _ in picks]].copy()
+    plan["shares"] = [s for _, s, _ in picks]
+    plan["amount"] = [a for _, _, a in picks]
+    return plan, dropped
+
+
+def effective_budget(max_n, per, budget, min_one=MIN_ONE, cap=CAP):
+    """风险预算缩放：单只金额不低于 min_one，通过缩减只数满足总预算上限。
+
+    直接把单只金额按比例缩到 1800 元会让 5 元最低佣金占比达 0.28%/边，
+    因此改为保住单只下限并压只数，使 n * per <= cap * budget 成为硬约束。
+    """
+    if budget <= 0.0:
+        return 0, 0.0, "budget_zero"
+    total_cap = float(cap) * budget
+    scaled = max(float(min_one), float(per) * budget)
+    if scaled > total_cap:
+        return 0, scaled, "single_lot_exceeds_budget"
+    n = min(int(max_n * budget), int(total_cap // scaled))
+    if n <= 0:
+        return 0, scaled, "zero_lots_after_budget"
+    return n, scaled, "ok"
 
 
 def main():
@@ -141,19 +206,28 @@ def main():
         print("市场状态预算为 0（%s / %s），今日不出新单" % (mb["tier"], mb["source"]))
         max_n, per, avail = 0, 0.0, 0.0
         buy = m.iloc[0:0].copy()
+        budget_reason = "budget_zero"
     else:
-        max_n = max(1, int(max_n * budget))
-        per = per * budget
-        buy = m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
+        max_n, per, budget_reason = effective_budget(max_n, per, budget)
+        buy = (m[m["score"] >= MIN_SCORE].sort_values("score", ascending=False).head(max_n).copy()
+               if max_n > 0 else m.iloc[0:0].copy())
         # 新单不能把旧仓顶出预算。可用额度 = 本金 − 已持仓市值，再受状态预算约束。
         avail = max(0.0, min(CAP - hold_mv, CAP * budget))
-        while len(buy) > 0 and per * len(buy) > avail:
-            if avail / len(buy) >= MIN_ONE:
-                per = float(int((avail / len(buy)) // 100) * 100)
-                break
-            buy = buy.iloc[:-1]
+        if max_n > 0 and len(buy) > 0 and per * len(buy) > avail:
+            scaled = float(int((avail / len(buy)) // 100) * 100)
+            if scaled >= MIN_ONE:
+                per = scaled
+            else:
+                max_n, per, budget_reason = 0, 0.0, "avail_below_min_one"
+                buy = m.iloc[0:0].copy()
         if mb["review_required"]:
             print("警告：事件日历已过期，需人工复核更新 market_state.py")
+        if budget_reason != "ok":
+            print("风险预算缩放后不满足最小可执行单（%s），今日不出新单" % budget_reason)
+    buy["price_plan"] = buy["close"].astype(float).round(2)
+    buy, dropped = size_plan(buy, per, avail)
+    if dropped:
+        print("整手/预算过滤剔除 %d 只：%s" % (sum(dropped.values()), dropped))
     rest = m[~(m.index.isin(buy.index))].copy()
 
     today = trading_day.last_closed()
@@ -197,10 +271,6 @@ def main():
 
     n = len(buy)
 
-    buy["price_plan"] = buy["close"].astype(float).round(2)
-    # 向下取整到整手，保证不超单只上限
-    buy["shares"] = ((per / buy["price_plan"] // 100) * 100).astype(int).clip(lower=100)
-    buy["amount"] = (buy["shares"] * buy["price_plan"]).round(0)
     buy["stop"] = (buy["price_plan"] * STOP_PCT).round(2)
     buy["target"] = (buy["price_plan"] * TARGET_PCT).round(2)
     buy["date"] = date
@@ -225,8 +295,12 @@ def main():
                  avail, out["amount"].sum(), (hold_mv + out["amount"].sum()) / CAP * 100))
     print("合计 %.0f 元，留现金 %.0f 元（闲置当日做 GC001 逆回购，年化约 1.45%%）" % (out["amount"].sum(), cash))
     print("执行：次日 9:35-9:45 限价挂单；较前收高开 >3% 跳过该只；未成交次日再挂")
-    print("成本：单笔最低佣金 5 元，当前单只 %.0f 元下约 %.3f%%/边；双边含印花约 %.3f%%"
-          % (per, 5 / per * 100, (5 / per + 0.0005 + 5 / per) * 100))
+    from execution_model import CostModel
+    cm = CostModel()
+    notional = float(out["amount"].mean()) if len(out) else per
+    rt = cm.explicit_cost(notional, date, is_sell=False) + cm.explicit_cost(notional, date, is_sell=True)
+    print("成本（显式口径）：单只均值 %.0f 元，双边 %.2f 元（%.3f%%），含最低佣金 5 元/边、过户、印花与单边 10bp 滑点"
+          % (notional, rt, rt / notional * 100 if notional else 0.0))
     print("\n观察池 %d 只（不买）：" % len(rest))
     for _, r in rest.iterrows():
         print("  %-6s %-8s 分%s  %s" % (r["code"], r["name"],

@@ -126,17 +126,28 @@ def main():
     df["pit_period"] = ""
     df["pit_as_of"] = ""
     df["pit_score"] = None
+    df["pit_verdict"] = ""
+    df["pit_conflict"] = False
     covered = 0
     for i, c in enumerate(df["code"]):
         rec = as_of(pit, c, today)
         if rec is not None:
             covered += 1
+            ps = pit_score(rec)
+            pv = "可关注" if ps >= 70 else ("观察" if ps >= 55 else "回避")
             df.iat[i, df.columns.get_loc("pit_period")] = rec["period"]
             df.iat[i, df.columns.get_loc("pit_as_of")] = rec["disclosure_date"]
-            df.iat[i, df.columns.get_loc("pit_score")] = pit_score(rec)
+            df.iat[i, df.columns.get_loc("pit_score")] = ps
+            df.iat[i, df.columns.get_loc("pit_verdict")] = pv
+            # 显式标注 PIT 严格视图与 F10 快照在 70 分闸门上的冲突，
+            # 不擅自改生产 score/verdict，避免 20 只局部覆盖改变全市场决策。
+            df.iat[i, df.columns.get_loc("pit_conflict")] = (
+                (ps >= 70) != (float(df.iat[i, df.columns.get_loc("score")]) >= 70))
+    conflict_codes = df.loc[df["pit_conflict"], "code"].tolist()
     cols = ["code", "name", "price", "score", "verdict", "pe", "turn", "vr", "amt20", "period",
             "rev_yoy", "np_yoy", "kcf_yoy", "roe", "gm", "ocf_ps", "eps", "ocf_eps", "debt",
-            "main_20d", "main_pos", "pit_period", "pit_as_of", "pit_score", "notes"]
+            "main_20d", "main_pos", "pit_period", "pit_as_of", "pit_score", "pit_verdict",
+            "pit_conflict", "notes"]
     df[cols].to_csv(os.path.join(STORE, "quality.csv"), index=False, encoding="utf-8-sig")
     # 东财 F10 是当日快照，无法还原历史时点财务数据（PIT）。
     # 显式落盘元数据，禁止把 quality.csv 当成回测输入，否则构成前视偏差。
@@ -152,8 +163,10 @@ def main():
                 "codes": len(pit),
                 "rows": sum(len(v) for v in pit.values()),
                 "covered_candidates": covered,
+                "conflicts_at_70": len(conflict_codes),
+                "conflict_codes": conflict_codes,
                 "source": "妙想 MCP / 东方财富数据浏览器「定期报告实际披露日期」",
-                "warning": "pit_score 仅覆盖 PIT 表内标的；未覆盖标的仍为 F10 当日快照",
+                "warning": "pit_score 仅覆盖 PIT 表内标的；未覆盖标的仍为 F10 当日快照；pit_conflict 标注 PIT 与 F10 在 70 分闸门上的冲突，不自动改生产分",
             },
             "warning": "仅可用于当日买入闸门；历史回测使用会引入前视偏差",
         }, f, ensure_ascii=False, indent=1)

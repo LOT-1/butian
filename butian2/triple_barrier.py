@@ -30,6 +30,7 @@ from p2_sample import read_panel  # noqa: E402
 
 WARMUP = 250
 STEP = 20
+MIN_CROSS = 30
 HOLD = 20
 K_SIGMA = 1.0
 EMBARGO = 5
@@ -77,7 +78,13 @@ def _features(rows, i):
 def build_dataset(panel, k=K_SIGMA, hold=HOLD):
     by_date = {code: {r[0]: i for i, r in enumerate(rows)} for code, rows in panel.items()}
     all_dates = sorted({r[0] for rows in panel.values() for r in rows})
-    sig_dates = all_dates[WARMUP:-hold - 2:STEP]
+    ready_cnt = {}
+    for rows in panel.values():
+        for r in rows[WARMUP:]:
+            ready_cnt[r[0]] = ready_cnt.get(r[0], 0) + 1
+    eligible = [d for d in all_dates if ready_cnt.get(d, 0) >= MIN_CROSS]
+    start_i = all_dates.index(eligible[0]) if eligible else 0
+    sig_dates = all_dates[start_i:-hold - 2:STEP]
     samples = []
     for t in sig_dates:
         cross = []
@@ -94,7 +101,7 @@ def build_dataset(panel, k=K_SIGMA, hold=HOLD):
                 continue
             label, hit, up, dn = lb
             cross.append((code, t, side, label, hit, up, dn, f))
-        if len(cross) < 30:
+        if len(cross) < MIN_CROSS:
             continue
         lq = np.array([x[7]["logliq"] for x in cross])
         cut = float(np.quantile(lq, 0.30))
@@ -109,15 +116,30 @@ def build_dataset(panel, k=K_SIGMA, hold=HOLD):
     return samples, sig_dates
 
 
-def purge_embargo_split(dates, train_frac=0.70, purge=HOLD, embargo=EMBARGO):
-    """按时间切分，并在边界剔除 purge + embargo 日内标签重叠的样本。"""
+def purge_embargo_split(dates, train_frac=0.70, purge=HOLD, embargo=EMBARGO,
+                        step=STEP):
+    """按时间切分，并在边界剔除标签重叠样本。
+
+    purge / embargo 以交易日计，而 uniq 是信号日（每 step 个交易日一个），
+    因此需按 step 换算成 uniq 元素跨度；旧实现直接把 purge 当作 uniq 个数，
+    在 step=20 时实际剔除了约 400 个交易日，与声明的「Purge 20 交易日」不符。
+    """
     uniq = sorted(set(dates))
-    cut = uniq[int(len(uniq) * train_frac)]
+    if not uniq:
+        return [], [], {"cut": None, "purged_trading_days": purge,
+                        "embargo_trading_days": embargo,
+                        "purged_signal_periods": 0, "embargo_signal_periods": 0,
+                        "blocked_boundary_dates": 0}
+    cut = uniq[min(len(uniq) - 1, int(len(uniq) * train_frac))]
     cut_i = uniq.index(cut)
-    blocked = set(uniq[max(0, cut_i - purge):min(len(uniq), cut_i + embargo + 1)])
+    p_span = max(1, int(math.ceil(purge / max(1, step))))
+    e_span = max(1, int(math.ceil(embargo / max(1, step))))
+    blocked = set(uniq[max(0, cut_i - p_span):min(len(uniq), cut_i + e_span + 1)])
     tr = [i for i, d in enumerate(dates) if d < cut and d not in blocked]
     te = [i for i, d in enumerate(dates) if d >= cut and d not in blocked]
-    return tr, te, {"cut": cut, "purged_days": purge, "embargo_days": embargo,
+    return tr, te, {"cut": cut, "purged_trading_days": purge,
+                    "embargo_trading_days": embargo,
+                    "purged_signal_periods": p_span, "embargo_signal_periods": e_span,
                     "blocked_boundary_dates": len(blocked)}
 
 
@@ -132,10 +154,12 @@ def _cluster_stats(daily):
     t = mu / (sd / math.sqrt(len(x))) if sd and sd > 0 else math.nan
     rng = np.random.default_rng(SEED)
     n = len(x)
-    nb = max(1, int(math.ceil(n / STEP)))
-    b = np.array([float(np.mean(np.concatenate(
-        [x[s:s + STEP] for s in rng.integers(0, max(1, n - STEP + 1), size=nb)])[:n]))
-        for _ in range(1000)])
+    # 至少 2 个块，否则环形 bootstrap 退化为同一序列的循环移位（区间塌缩为点估计）
+    blk = min(STEP, max(1, n // 2))
+    nb = max(2, int(math.ceil(n / blk)))
+    starts = rng.integers(0, n, size=(1000, nb))
+    idx = ((starts[:, :, None] + np.arange(blk)[None, None, :]) % n).reshape(1000, -1)[:, :n]
+    b = np.mean(x[idx], axis=1)
     return {"n_days": n, "mean": mu, "t_clustered": t,
             "boot_lo": float(np.quantile(b, 0.025)), "boot_hi": float(np.quantile(b, 0.975))}
 
@@ -194,9 +218,12 @@ def self_test():
     lb = triple_barrier(rows, 20, k=0.5, hold=20)
     assert lb is not None and lb[0] == -1 and lb[1] == 2, lb
     dates = ["d%03d" % i for i in range(100)]
-    tr, te, info = purge_embargo_split(dates, train_frac=0.7, purge=10, embargo=3)
+    tr, te, info = purge_embargo_split(dates, train_frac=0.7, purge=10, embargo=3, step=1)
     assert max(dates[i] for i in tr) < min(dates[i] for i in te)
     assert info["blocked_boundary_dates"] >= 13
+    # step=20 时 purge=20 交易日只跨 1 个信号周期，不再误删 400 交易日
+    _, _, info20 = purge_embargo_split(dates, train_frac=0.7, purge=20, embargo=5, step=20)
+    assert info20["purged_signal_periods"] == 1 and info20["embargo_signal_periods"] == 1
     return {"barrier": {"label": lb[0], "hit": lb[1]}, "split": info}
 
 

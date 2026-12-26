@@ -35,6 +35,7 @@ from p2_sample import read_panel  # noqa: E402
 HOLD = 20
 STEP = 20
 WARMUP = 250
+MIN_CROSS = 30
 TOP_N = 10
 BLOCK = 20
 N_BOOT = 2000
@@ -77,11 +78,20 @@ def build_trades(panel, meta):
     feats = {code: _features(rows) for code, rows in panel.items()}
     by_date = {code: {r[0]: i for i, r in enumerate(rows)} for code, rows in panel.items()}
     all_dates = sorted({d for rows in panel.values() for r in rows for d in (r[0],)})
-    sig_dates = all_dates[WARMUP:-HOLD - 2:STEP]
+    # 共同起点：至少 MIN_CROSS 只股票已有 WARMUP 日历史的第一个日期。
+    # 不用 max(ready)（会被单只新上市股票拖到样本末尾），也不直接从 all_dates[WARMUP]
+    # 起算（并集索引对不等长序列没有明确含义）；与下方横截面门槛保持同一标准。
+    ready_cnt = {}
+    for rows in panel.values():
+        for r in rows[WARMUP:]:
+            ready_cnt[r[0]] = ready_cnt.get(r[0], 0) + 1
+    eligible = [d for d in all_dates if ready_cnt.get(d, 0) >= MIN_CROSS]
+    start_i = all_dates.index(eligible[0]) if eligible else 0
+    sig_dates = all_dates[start_i:-HOLD - 2:STEP]
     records = []
     for t in sig_dates:
         cross = [(code, f) for code, fd in feats.items() if t in fd for f in (fd[t],)]
-        if len(cross) < 30:
+        if len(cross) < MIN_CROSS:
             continue
         m = np.array([f["mom20"] for _, f in cross])
         vl = np.array([f["vol20"] for _, f in cross])
@@ -110,6 +120,8 @@ def build_trades(panel, meta):
             locked = n1[1] >= lim_up - 0.001
             touched = n1[4] <= lp
             buy = {
+                # close_next 指「信号日 t 收盘价」作买入价（理论上限，非次日收盘），
+                # 统一在 t+HOLD+1 收盘卖出；与 execution_model.py 的命名保持一致。
                 "close_next": prev_close if not locked else math.nan,
                 "next_open": n1[1] if not locked else math.nan,
                 "limit_price_fill": min(n1[1], lp) if (not locked and touched) else math.nan,
@@ -126,19 +138,20 @@ def _daily_stats(daily):
     x = np.asarray(daily, dtype=float)
     x = x[np.isfinite(x)]
     if len(x) < 5:
-        return {"n_days": len(x), "mean": math.nan, "t_clustered": math.nan,
-                "boot_lo": math.nan, "boot_hi": math.nan}
+        return {"n_days": len(x), "mean": math.nan, "annualized": math.nan,
+                "t_clustered": math.nan, "boot_lo": math.nan, "boot_hi": math.nan}
     mu = float(np.mean(x))
     sd = float(np.std(x, ddof=1)) if len(x) > 1 else math.nan
     t = mu / (sd / math.sqrt(len(x))) if sd and sd > 0 else math.nan
     rng = np.random.default_rng(SEED)
     n = len(x)
-    nb = max(1, int(math.ceil(n / BLOCK)))
-    boots = np.empty(N_BOOT)
-    for b in range(N_BOOT):
-        starts = rng.integers(0, max(1, n - BLOCK + 1), size=nb)
-        samples = np.concatenate([x[s:s + BLOCK] for s in starts])[:n]
-        boots[b] = np.mean(samples)
+    # 至少 2 个块，否则环形 bootstrap 退化为循环移位（区间塌缩为点估计）
+    blk = min(BLOCK, max(1, n // 2))
+    nb = max(2, int(math.ceil(n / blk)))
+    starts = rng.integers(0, n, size=(N_BOOT, nb))
+    offsets = np.arange(blk)[None, None, :]
+    idx = ((starts[:, :, None] + offsets) % n).reshape(N_BOOT, -1)[:, :n]
+    boots = np.mean(x[idx], axis=1)
     return {
         "n_days": n,
         "mean": mu,
@@ -205,7 +218,7 @@ def run(cache_dir):
             "liquidity_filter": "相对成交额代理前 70%",
             "limit_up_proxy": "主板 10% / 科创板与创业板 20%，按前收四舍五入，非交易所真实涨停价",
             "cost_unit": "双边成本按一次换手计入；不含 5 元最低佣金与冲击随规模变化",
-            "bootstrap": "移动块状 bootstrap，block=%d 日，B=%d" % (BLOCK, N_BOOT),
+            "bootstrap": "环形块状 bootstrap（circular block），block=%d 日，B=%d" % (BLOCK, N_BOOT),
         },
         "scope_warning": meta["scope_warning"] + "；创业板层因限流缺失，非随机缺失；涨停价为代理口径；禁止外推为生产收益",
         "wedge_per_rebalance_close_next_minus_next_open": wedge,
