@@ -123,6 +123,35 @@ expanding 中位数 PIT 闸门，4 个假设跑完才看结果：
 （即 `market_state.py` 的方向），**不能验证其具体参数**；阈值规则本身未经
 样本外检验，不得直接实盘。
 
+### 5.4 预注册变体检验 P2D/P2E（2027-01-01，先记账后跑数）
+
+依据 §5.1 归因与 §5.2 排名（均来自同一样本观察）预注册两条假设
+（账本 `P2D-PREREG` / `P2E-PREREG`），由 `butian2/variant_test.py` 在
+**同一信号日集合**（96 日、95 个调仓日）上执行，`orig` 变体与
+`p2_empirical.build_trades` 回归一致（选出标的逐一相同）。close_next × 31.2bp：
+
+| 变体 | 年化 | 按日 t | 合成 IC (fwd20) | IC t |
+|---|---:|---:|---:|---:|
+| `orig`（基准，四因子） | +4.8% | +0.46 | −0.0103 | −0.50 |
+| `no_liq`（去 +z(logliq)） | +11.2% | +1.30 | +0.0511 | +2.50 |
+| `lowvol`（纯 −z(vol20)） | +12.5% | +1.70 | +0.0987 | +4.62 |
+
+配对差（每调仓日，环形块状 bootstrap）：
+
+| 配对差 | 均值/次 | t | 95% CI |
+|---|---:|---:|---:|
+| no_liq − orig | +0.506% | +1.20 | [−0.196%, +1.290%] |
+| lowvol − orig | +0.610% | +1.04 | [−0.277%, +1.594%] |
+| no_liq − lowvol | −0.104% | −0.27 | [−0.497%, +0.287%] |
+
+**判定（按预注册规则）：P2D = not_supported；P2E = none（弱证据与强证据均不成立）。**
+
+解读须同时携带两层事实：方向上两变体一致优于基准，且 `lowvol` 的合成 IC
+t=+4.62 与归因发现自洽；但组合层面配对差 CI 全部跨 0、自身 t 均低于 2，
+未达预注册阈值。两条假设由样本内观察衍生，本检验非样本外；按协议记为
+未支持，**不得据此改信号方向或生产参数**。若要真正验证，需在新的
+（未来）数据上按同一规则重跑。
+
 ## 6. 复现命令
 
 ```bash
@@ -136,9 +165,12 @@ python butian2/pit_gate.py --as-of 2026-03-30 --code sh600016
 python butian2/factor_ic.py --cache-dir <私有缓存目录> --out <报告.json>
 python butian2/pbo_gate.py --cache-dir <私有缓存目录> --out <报告.json>
 python butian2/regime_probe.py --cache-dir <私有缓存目录> --out <报告.json>
+python butian2/variant_test.py --self-test
+python butian2/variant_test.py --cache-dir <私有缓存目录> --out <报告.json>
 ```
 
 对应的实现文件：`butian2/p2_sample.py`、`butian2/p2_empirical.py`、
 `butian2/triple_barrier.py`、`butian2/pit_gate.py`、`butian2/quality_gate.py`、
-`butian2/factor_ic.py`、`butian2/pbo_gate.py`、`butian2/regime_probe.py`。
-试验记账见 `liquidity-role-anchor-theory/research/trial_ledger.csv`（P2A/P2B/P2C）。
+`butian2/factor_ic.py`、`butian2/pbo_gate.py`、`butian2/regime_probe.py`、
+`butian2/variant_test.py`。
+试验记账见 `liquidity-role-anchor-theory/research/trial_ledger.csv`（P2A/P2B/P2C/P2D/P2E）。
