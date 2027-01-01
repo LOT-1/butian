@@ -70,7 +70,60 @@ HistGradientBoostingClassifier 元标签与按日聚类统计。
   `quality_meta.json.pit_check`；**仅覆盖 PIT 表内 20 只标的，其余仍为 F10 当日快照**，
   未覆盖标的不得声称 PIT。
 
-## 5. 复现命令
+## 5. 因子归因、配置空间过拟合与状态闸门探针（2027-01-01）
+
+三个新模块（`butian2/factor_ic.py`、`butian2/pbo_gate.py`、`butian2/regime_probe.py`）
+在 §2 同一样本上回答「收益从哪来、配置选择有多不可靠、状态闸门是否有历史支持」。
+
+### 5.1 因子 rank IC 归因（样本内描述统计）
+
+单日 Spearman rank IC（因子秩 vs close-to-close 前向超额收益秩，95 个调仓日）：
+
+| 因子 | IC 均值 | t（ICIR·√n） | 正 IC 占比 |
+|---|---:|---:|---:|
+| mom20 | −0.054 | −2.77 | 36% |
+| vol20 | −0.099 | −4.64 | 31% |
+| logliq | −0.084 | −3.61 | 38% |
+| rev5 | −0.023 | −1.14 | 46% |
+| 合成信号 | −0.010 | −0.50 | — |
+
+关键发现：**四个因子单独 IC 全部为负**（月度尺度上动量反转、低波动、低流动性占优），
+但合成公式里 `+z(logliq)` 与该因子自身 IC 方向相反——最强的低波动贡献被抵消，
+合成 IC 归零。这与 §2 组合层面无显著 alpha 相互印证：不是因子全部无效，
+而是合成方向自相矛盾。该发现来自单一非随机子集，改信号方向属新假设，
+须另行预注册试验，本文不做。
+
+### 5.2 配置空间 CSCV/PBO（27 配置网格）
+
+TOP_N ∈ {5,10,20} × STEP ∈ {10,20,40} × 信号变体 {full4, no_rev5, mom_liq}，
+共 27 个候选；收益按持有期日摊平后做 16 组 CSCV，枚举 C(16,8)=12,870 个测试组合。
+
+- **PBO = 0.328**：按样本内 Sharpe 挑配置，样本外落入后半的概率约三分之一。
+- 样本内最优为 `top10_step20_no_rev5`（印证 §5.1 的 rev5 抵消效应；
+  头部 5 名全为 no_rev5 变体，尾部 3 名全为去掉 vol20 的 mom_liq 变体）。
+- 最优配置 DSR 置信度仅 **0.32**（网格数 27 为真实试验次数的保守下界）：
+  27 选 1 的最好结果，扣减选择效应后仍无法与零区分。
+- 边界：摊平口径非逐日盯市；CSCV 组合高度重叠使 PBO 估计方差较大
+  （合成数据跨种子 0.31~0.72），数值作方向性参考。
+
+### 5.3 市场状态闸门探针（C 级，预注册后执行）
+
+`regime_probe.py` 用两个样本内可得变量（横截面 mom20 均值、20 日线上方占比）做
+expanding 中位数 PIT 闸门，4 个假设跑完才看结果：
+
+| 方案 | 每调仓均值 | t | 复利最大回撤 |
+|---|---:|---:|---:|
+| 基准（不设闸门） | +0.38% | +0.46 | −59.1% |
+| mkt_mom20 ≥ 中位 → 1.0，否则 0.5 | +0.62% | +0.95 | −44.2% |
+| breadth20 ≥ 中位 → 1.0，否则 0.5 | +0.68% | +1.01 | −46.2% |
+| 两变量反向 | 均值 ≤ 0 | 不显著 | — |
+
+按预注册规则（|t| 提高 ≥50% 且回撤收窄 ≥20%）判定为 **supported_by_mkt_mom20**。
+显式边界：C 级；仅单一市场非随机子集；支持的是「状态闸门」这一设计思想
+（即 `market_state.py` 的方向），**不能验证其具体参数**；阈值规则本身未经
+样本外检验，不得直接实盘。
+
+## 6. 复现命令
 
 ```bash
 # 数据缓存位于公开仓外；以下脚本均在 butian 根目录执行
@@ -80,7 +133,12 @@ python butian2/triple_barrier.py --self-test
 python butian2/triple_barrier.py --cache-dir <私有缓存目录> --out <报告.json>
 python butian2/pit_gate.py --self-test
 python butian2/pit_gate.py --as-of 2026-03-30 --code sh600016
+python butian2/factor_ic.py --cache-dir <私有缓存目录> --out <报告.json>
+python butian2/pbo_gate.py --cache-dir <私有缓存目录> --out <报告.json>
+python butian2/regime_probe.py --cache-dir <私有缓存目录> --out <报告.json>
 ```
 
 对应的实现文件：`butian2/p2_sample.py`、`butian2/p2_empirical.py`、
-`butian2/triple_barrier.py`、`butian2/pit_gate.py`、`butian2/quality_gate.py`。
+`butian2/triple_barrier.py`、`butian2/pit_gate.py`、`butian2/quality_gate.py`、
+`butian2/factor_ic.py`、`butian2/pbo_gate.py`、`butian2/regime_probe.py`。
+试验记账见 `liquidity-role-anchor-theory/research/trial_ledger.csv`（P2A/P2B/P2C）。
