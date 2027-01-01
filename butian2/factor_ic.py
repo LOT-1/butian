@@ -148,9 +148,9 @@ def ic_report(snaps):
     return out
 
 
-def yearly_report(panel, meta):
+def yearly_report(panel, meta, trades=None):
     """组合层面按日历年分解（close_next 口径，显式双边成本）。"""
-    trades = build_trades(panel, meta)
+    trades = trades if trades is not None else build_trades(panel, meta)
     cost = CostModel().round_trip_bp("2026-01-01") / 10000.0
     by_year = {}
     for tr in trades:
@@ -167,13 +167,13 @@ def yearly_report(panel, meta):
     return out
 
 
-def regime_report(snaps, panel, meta):
+def regime_report(snaps, panel, meta, trades=None):
     """按市场状态（横截面 mom20 均值的中位数分割）分解组合收益。
 
     状态变量在信号日仅用过去数据（mom20 本身即过去 20 日动量），
     分割点为全样本中位数——属于样本内描述，不构成可交易规则。
     """
-    trades = build_trades(panel, meta)
+    trades = trades if trades is not None else build_trades(panel, meta)
     cost = CostModel().round_trip_bp("2026-01-01") / 10000.0
     by_day = {}
     for tr in trades:
@@ -199,6 +199,7 @@ def regime_report(snaps, panel, meta):
 def run(cache_dir):
     panel, meta = read_panel(cache_dir)
     snaps = build_forward(panel, meta)
+    trades = build_trades(panel, meta)  # 年际与状态分解共用同一份交易记录
     return {
         "dataset": {"n_codes": len(meta["codes"]), "start": meta["start"],
                     "end": meta["end"], "dataset_sha256": meta["dataset_sha256"]},
@@ -209,8 +210,8 @@ def run(cache_dir):
             "scope": "86 只非随机子集；IC 为 close-to-close 无成本口径；样本内描述统计",
         },
         "ic": ic_report(snaps),
-        "yearly_close_next_explicit": yearly_report(panel, meta),
-        "regime": regime_report(snaps, panel, meta),
+        "yearly_close_next_explicit": yearly_report(panel, meta, trades),
+        "regime": regime_report(snaps, panel, meta, trades),
     }
 
 

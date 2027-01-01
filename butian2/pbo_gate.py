@@ -54,20 +54,38 @@ def _limit_up_price(code, prev_close):
     return round(prev_close * (1.0 + rate) + 1e-9, 2)
 
 
-def config_daily_returns(panel, top_n, step, variant):
-    """一个配置的日历轴日收益序列（摊平口径，见模块 docstring）。"""
-    feats = {code: _features(rows) for code, rows in panel.items()}
-    closes = {code: np.array([r[2] for r in rows], dtype=float)
-              for code, rows in panel.items()}
-    opens = {code: np.array([r[1] for r in rows], dtype=float)
-             for code, rows in panel.items()}
-    idx_of = {code: {r[0]: i for i, r in enumerate(rows)}
-              for code, rows in panel.items()}
-    all_dates = sorted({r[0] for rows in panel.values() for r in rows})
-    ready_cnt = {}
+def _panel_context(panel):
+    """面板公共上下文（特征、价格、索引、信号日起点），全配置共享一次。"""
+    return {
+        "feats": {code: _features(rows) for code, rows in panel.items()},
+        "closes": {code: np.array([r[2] for r in rows], dtype=float)
+                   for code, rows in panel.items()},
+        "opens": {code: np.array([r[1] for r in rows], dtype=float)
+                  for code, rows in panel.items()},
+        "idx_of": {code: {r[0]: i for i, r in enumerate(rows)}
+                   for code, rows in panel.items()},
+        "all_dates": sorted({r[0] for rows in panel.values() for r in rows}),
+        "ready_cnt": _ready_counts(panel),
+    }
+
+
+def _ready_counts(panel):
+    cnt = {}
     for rows in panel.values():
         for r in rows[WARMUP:]:
-            ready_cnt[r[0]] = ready_cnt.get(r[0], 0) + 1
+            cnt[r[0]] = cnt.get(r[0], 0) + 1
+    return cnt
+
+
+def config_daily_returns(panel, top_n, step, variant, ctx=None):
+    """一个配置的日历轴日收益序列（摊平口径，见模块 docstring）。
+
+    ctx 为 _panel_context 的输出；27 个配置共享同一份特征与索引，
+    避免每个配置重复计算 O(配置数) 倍的特征。
+    """
+    ctx = ctx or _panel_context(panel)
+    feats, closes, opens, idx_of = ctx["feats"], ctx["closes"], ctx["opens"], ctx["idx_of"]
+    all_dates, ready_cnt = ctx["all_dates"], ctx["ready_cnt"]
     eligible = [d for d in all_dates if ready_cnt.get(d, 0) >= MIN_CROSS]
     if not eligible:
         return {}, []
@@ -122,11 +140,12 @@ def config_daily_returns(panel, top_n, step, variant):
 def build_matrix(cache_dir):
     """T×N 日收益矩阵（丢弃任何配置尚无数据的开头日子）。"""
     panel, meta = read_panel(cache_dir)
+    ctx = _panel_context(panel)
     cols, names = [], []
     for top_n in TOP_NS:
         for step in STEPS:
             for vname in VARIANTS:
-                daily, _ = config_daily_returns(panel, top_n, step, vname)
+                daily, _ = config_daily_returns(panel, top_n, step, vname, ctx)
                 cols.append(daily)
                 names.append("top%d_step%d_%s" % (top_n, step, vname))
     common = set(cols[0])

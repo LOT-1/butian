@@ -90,7 +90,10 @@ def build_rebalance_returns(panel):
 
 
 def gate_variables(panel):
-    """每个信号日的闸门变量（仅用信号日及之前数据）。"""
+    """每个信号日的闸门变量（仅用信号日及之前数据）。
+
+    日期索引只建一次（原实现在信号日循环内重建，为 O(信号日×股票×行数)）。
+    """
     from p2_empirical import MIN_CROSS, WARMUP  # noqa: E402
     all_dates = sorted({r[0] for rows in panel.values() for r in rows})
     ready_cnt = {}
@@ -100,17 +103,20 @@ def gate_variables(panel):
     eligible = [d for d in all_dates if ready_cnt.get(d, 0) >= MIN_CROSS]
     start_i = all_dates.index(eligible[0]) if eligible else 0
     sig_dates = all_dates[start_i:-HOLD - 2:20]
+    idx_of = {code: {r[0]: i for i, r in enumerate(rows)}
+              for code, rows in panel.items()}
+    closes = {code: np.array([r[2] for r in rows], dtype=float)
+              for code, rows in panel.items()}
     out = {}
     for t in sig_dates:
         mom, br, n = [], 0, 0
-        for code, rows in panel.items():
-            idx = {r[0]: i for i, r in enumerate(rows)}
-            if t not in idx:
+        for code in panel:
+            if t not in idx_of[code]:
                 continue
-            k = idx[t]
+            k = idx_of[code][t]
             if k < 20:
                 continue
-            c = np.array([r[2] for r in rows[k - 19:k + 1]], dtype=float)
+            c = closes[code][k - 19:k + 1]
             mom.append(c[-1] / c[0] - 1.0)
             n += 1
             if c[-1] > float(np.mean(c)):
